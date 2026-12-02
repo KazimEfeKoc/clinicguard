@@ -49,14 +49,15 @@ latency_s, steps, grounded_ratio, cached_checks, error`. `risk` is `scoring.scor
 Store(path)
   .fresh_findings(target, procedure, now=None) -> list[Finding + retrieved_at]
   .save(target, procedure, report, risk, findings, provider="", model="", now=None)
-  .latest_report(target) -> dict | None
+  .latest_report(target, procedure=None) -> dict | None   # same procedure preferred
 entity_key(name) -> str   # 'Acıbadem  Maslak' == 'acibadem maslak'
 ```
 
 - One batch of findings per `(entity_key, check, scope)`; `save` replaces it.
 - `scope` is the normalised procedure for `pricing`, empty otherwise.
 - TTL in days: `clinic_license` 30, `accreditation` 90, `surgeon_credentials` 90, `malpractice_news` 7,
-  `reviews` 14, `pricing` 30, `other` 30.
+  `reviews` 14, `pricing` 30, `other` 30. A check whose batch holds only `not_found` expires after
+  min(TTL, 3) days, so misses are retried soon.
 - Database: `data/clinicguard.db` (git-ignored), override with `CLINICGUARD_DB`.
 
 ## Registries: `clinicguard/registries.py` (layer A, planned, T3)

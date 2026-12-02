@@ -117,7 +117,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
         emit(f"Reusing recent evidence for: {', '.join(res.cached_checks)}")
 
     if cached and not todo:  # everything is fresh: no model call, no search
-        prev = cache.latest_report(target) or {}
+        prev = cache.latest_report(target, procedure) or {}
         res.report = {"clinic_name": prev.get("clinic_name", target), "surgeon_name": prev.get("surgeon_name", ""),
                       "procedure": procedure, "summary": prev.get("summary", ""), "findings": cached,
                       "questions_to_ask": prev.get("questions_to_ask", [])}
