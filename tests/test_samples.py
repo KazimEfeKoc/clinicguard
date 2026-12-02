@@ -120,3 +120,17 @@ def test_every_input_and_button_is_labelled(tmp_path, monkeypatch):
     at.button(key="sample-s").click().run()
     controls = [*at.text_input, *at.selectbox, *at.button, *at.checkbox]
     assert controls and all((c.label or "").strip() for c in controls)
+
+
+def test_sample_report_shows_suggestion_chips_and_html_download(tmp_path, monkeypatch):
+    """G6 UI: three follow-up chips; G3 UI: printable HTML download next to Markdown."""
+    (tmp_path / "s.json").write_text(json.dumps(SAMPLE), encoding="utf-8")
+    monkeypatch.setenv("NEBIUS_API_KEY", "test-key")  # any non-placeholder value: the advisor UI is enabled
+    monkeypatch.setenv("NEBIUS_BASE_URL", "https://example.invalid/v1/")
+    monkeypatch.setenv("NEBIUS_MODEL", "test-model")
+    at = _app(tmp_path, monkeypatch).run()
+    at.button(key="sample-s").click().run()
+    assert not at.exception
+    chips = [b.label for b in at.button if b.key and b.key.startswith("idea-")]
+    assert 1 <= len(chips) <= 3
+    assert [d.label for d in at.get("download_button")] == ["⬇ Report (Markdown)", "⬇ Report (HTML, printable)"]

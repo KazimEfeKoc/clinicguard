@@ -252,7 +252,7 @@ def show_sample(sample: dict):
     q = sample.get("query", {})
     st.session_state.update(result=as_result(sample), chat=[],
                             query={"name": q.get("name", ""), "location": q.get("location", ""),
-                                   "procedure": q.get("procedure", ""), "provider": "baseline",
+                                   "procedure": q.get("procedure", ""), "provider": default_provider(),
                                    "sample": sample.get("recorded", "earlier")})
 
 
