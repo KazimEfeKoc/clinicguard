@@ -91,3 +91,12 @@ valid_until, score}`.
 Chat agent over the store. Tools: `get_clinic`, `get_surgeon`, `explain_score`, `compare`, `recommend`,
 `investigate`. Recommendations only rank clinics whose core checks (`clinic_license`,
 `surgeon_credentials`) are fresh, and always show the ranking criteria.
+
+## Web UI hooks (frontend phase, 2026-12-02)
+
+`app.py` (Berat) calls these only if they exist, so either side can land first:
+- `advisor.suggest_questions(report, risk) -> list[str]` (Efe): up to 3 short follow-ups shown as chips.
+- `export.report_html(report, risk, location="") -> str` (Efe): self-contained printable HTML, no JS.
+- Agent events containing "registry" light the *Government registry* chip.
+- `samples.load_samples()` (Berat) reads `clinicguard/sample_reports/*.json`. A sample is a **recorded real
+  run** (`query`, `report`, `risk`, `metrics`, `recorded`); never hand-written findings or URLs.
