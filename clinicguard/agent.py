@@ -30,6 +30,9 @@ Rules:
 - Only state what your sources show. If you could not find evidence, use status "not_found"; never \
 guess and never treat missing evidence as proof of wrongdoing.
 - Use neutral language ("no record was found"), never accusations.
+- Status means the result of the check: "verified" = checked and no problem found; "concern" = you found a \
+problem (complaint patterns, lawsuits, a price far below market), with a severity. Finding complaints is a \
+concern, not "verified".
 - Every "verified" or "concern" finding must cite URLs you actually retrieved.
 - Search in English and in the clinic's local language.
 - Never choose a surgeon on the patient's behalf. If the patient named no surgeon, do not research or \
@@ -43,6 +46,25 @@ NO_SURGEON = {"check": "surgeon_credentials", "status": "not_found", "source_url
                         "will operate, then check that surgeon."}
 COMPLAINT_WORDS = re.compile(r"şikayet|sikayet|complaint", re.I)
 COMPLAINT_SITES = ("sikayetvar.com",)
+PATTERN_WORDS = re.compile(r"complaints?|grievances?|şikayet|sikayet|negative (reviews?|experiences?)|"
+                           r"pattern of", re.I)
+NEGATED = re.compile(r"\b(no|not any|without|few|zero)\b[^.]{0,40}(complaints?|grievances?|pattern|şikayet)", re.I)
+
+
+def _flag_complaint_patterns(findings: list[dict]) -> list[dict]:
+    """A reviews finding that cites a complaint platform and describes complaints is a concern, whatever
+    status the model chose: 'verified' would hide it from the score (seen with Nemotron on 2026-12-02)."""
+    out = []
+    for f in findings:
+        detail = f.get("detail") or ""
+        if f.get("check") == "reviews" and f.get("status") == "verified" \
+                and any(s in u for u in f.get("source_urls") or [] for s in COMPLAINT_SITES) \
+                and PATTERN_WORDS.search(detail) and not NEGATED.search(detail):
+            f = {**f, "status": "concern", "severity": "low",
+                 "detail": detail + " (Scored as a low concern: the cited complaint platform lists patient "
+                                    "complaints.)"}
+        out.append(f)
+    return out
 
 MAX_REPAIRS = 2
 
@@ -353,7 +375,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                                   "problems": problems}
                     else:
                         searched = complaint_searched or any(s in u for u in seen_urls for s in COMPLAINT_SITES)
-                        own = _require_complaint_search(own, searched)
+                        own = _flag_complaint_patterns(_require_complaint_search(own, searched))
                         raw_own, own = own, _finalise(own, seen_urls)
                         args = {**args, "findings": own + cached}
                         res.report, res.grounded_ratio = args, ratio
