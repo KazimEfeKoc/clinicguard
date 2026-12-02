@@ -75,7 +75,8 @@ def grounding_problems(report: dict, seen_urls: set[str]) -> tuple[list[str], fl
 
 def _cache_note(cached: list[dict], todo: list[str]) -> str:
     known = [{k: f[k] for k in ("check", "status", "severity", "detail") if k in f} for f in cached]
-    return ("\n\nThe evidence store already holds recent, source-verified findings for these checks:\n"
+    return ("\n\nThese findings are already established from recent, source-verified evidence or the official "
+            "Ministry of Health registry:\n"
             + json.dumps(known, ensure_ascii=False)
             + "\nDo not re-investigate them and do not include them in your report's findings; they are "
               "merged in automatically. Do take them into account in your summary.\n"
@@ -116,18 +117,48 @@ def _registry_hits(target: str, city: str | None = None) -> list[dict]:
         return []
 
 
-def _registry_finding(target: str, location: str = "") -> dict | None:
-    """CONTRACT rule for callers: verify only when exactly one entry scores 1.0; anything else changes nothing."""
+SURGEON_TITLES = {"dr", "op", "prof", "doc", "uzm"}  # Dr., Op. Dr., Prof. Dr., Doç. Dr., Uzm. Dr.
+
+
+def looks_like_surgeon(target: str) -> bool:
+    words = entity_key(target).split()
+    return bool(words) and words[0] in SURGEON_TITLES
+
+
+def _exact_hit(target: str, location: str, practice: bool | None = None) -> dict | None:
+    """CONTRACT rule for callers: exactly one entry scoring 1.0, else nothing. `practice` limits the search to
+    private practices (True), to everything else (False), or not at all (None)."""
     use, city = _registry_scope(location)
     if not use:
         return None
-    exact = [h for h in _registry_hits(target, city) if h.get("score") == 1.0]
-    if len(exact) != 1:
+    exact = [h for h in _registry_hits(target, city) if h.get("score") == 1.0
+             and (practice is None or (h.get("category") == "private_practice") == practice)]
+    return exact[0] if len(exact) == 1 else None
+
+
+def _registry_finding(target: str, location: str = "") -> dict | None:
+    """Clinic licence from the registry. For a surgeon's name, private practices are left out: where the
+    surgeon operates is not settled by their practice licence (that is _practice_finding's note)."""
+    h = _exact_hit(target, location, practice=False if looks_like_surgeon(target) else None)
+    if not h:
         return None
-    h = exact[0]
     return {"check": "clinic_license", "status": "verified", "source_urls": [h["url"]],
             "detail": f"Listed by the Turkish Ministry of Health as holding an international health tourism "
                       f"authorisation: {h['name']} ({h.get('city') or 'city not listed'})."}
+
+
+def _practice_finding(target: str, location: str = "") -> dict | None:
+    """G8: a surgeon's own private practice in the registry. It proves the practice's authorisation only,
+    so it is an `other` note and never settles surgeon_credentials (no specialty claim)."""
+    if not looks_like_surgeon(target):
+        return None
+    h = _exact_hit(target, location, practice=True)
+    if not h:
+        return None
+    return {"check": "other", "status": "verified", "source_urls": [h["url"]],
+            "detail": f"The Turkish Ministry of Health lists a private practice under this name ({h['name']}, "
+                      f"{h.get('city') or 'city not listed'}) with an international health tourism authorisation. "
+                      f"This confirms the practice's authorisation, not the surgeon's specialty."}
 
 
 def _finalise(findings: list[dict], seen_urls: set[str]) -> list[dict]:
@@ -170,8 +201,12 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     # registry (layer A): a single exact Ministry of Health match settles clinic_license without the model
     reg = _registry_finding(target, location) if "clinic_license" not in res.cached_checks else None
     if reg:
-        emit("Ministry of Health registry: clinic_license verified")
+        emit("Registry: Ministry of Health lists the clinic's health tourism authorisation (clinic_license verified)")
         cached = cached + [reg]
+    practice = _practice_finding(target, location)
+    if practice:
+        emit("Registry: Ministry of Health lists this surgeon's private practice (authorisation only, not specialty)")
+        cached = cached + [practice]
     todo = [c for c in REQUIRED_CHECKS if c not in {f["check"] for f in cached}]
 
     if cached and not todo and cache:  # everything is known: no model call, no search
@@ -198,7 +233,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                                     + (f"\nLocation: {location}" if location.strip() else "")
                                     + (_cache_note(cached, todo) if cached else "")},
     ]
-    cached_set = {f["check"] for f in cached}
+    cached_set = {f["check"] for f in cached} - {"other"}  # the model may still add its own "other" notes
     # cached findings were grounded when stored, so their URLs count as retrieved
     seen_urls: set[str] = {_norm(u) for f in cached for u in f["source_urls"]}
     repairs = 0

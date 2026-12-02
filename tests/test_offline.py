@@ -257,3 +257,43 @@ def test_registry_only_for_turkey_and_with_the_city(monkeypatch):
     assert agent._registry_finding("X", "İstanbul, Türkiye")["status"] == "verified" and calls == ["istanbul"]
     assert agent._registry_finding("X", "Turkey") and calls[-1] is None
     assert agent._registry_finding("X", "") and calls[-1] is None
+
+
+# --- G8: a surgeon's private practice in the registry (authorisation note, never a specialty claim) ---
+
+def practice_hit(name="Op. Dr. Ayşe X Muayenehanesi", score=1.0):
+    return reg_hit(name, score) | {"category": "private_practice"}
+
+
+def test_surgeon_names_are_recognised():
+    assert agent.looks_like_surgeon("Op. Dr. Ayşe X") and agent.looks_like_surgeon("Prof. Dr. Y")
+    assert agent.looks_like_surgeon("Doç. Dr. Z") and not agent.looks_like_surgeon("Drake Clinic")
+    assert not agent.looks_like_surgeon("Acibadem Maslak Hospital")
+
+
+def test_single_practice_hit_adds_an_authorisation_note_not_credentials(monkeypatch):
+    fake_registry(monkeypatch, [practice_hit()])
+    r, client = investigate(target="Op. Dr. Ayşe X", use_cache=False)
+    notes = [f for f in r.report["findings"] if f["check"] == "other" and REG_URL in f["source_urls"]]
+    assert len(notes) == 1 and "not the surgeon's specialty" in notes[0]["detail"]
+    assert any(e.startswith("Registry: ") and "private practice" in e for e in r.events)
+    # the practice never settles the surgeon's credentials or the clinic licence: the model still checks both
+    prompt = client.calls[0][1]["content"]
+    assert "surgeon_credentials" in prompt.split("Investigate only:")[1]
+    assert "clinic_license" in prompt.split("Investigate only:")[1]
+
+
+def test_practice_rule_needs_exactly_one_exact_practice(monkeypatch):
+    for hits in ([practice_hit(), practice_hit("Op. Dr. Ayşe X Muayenehanesi 2")], [practice_hit(score=0.92)], []):
+        fake_registry(monkeypatch, hits)
+        assert agent._practice_finding("Op. Dr. Ayşe X") is None
+    fake_registry(monkeypatch, [practice_hit()])
+    assert agent._practice_finding("Ayşe X Clinic") is None  # not a surgeon's name
+    assert agent._practice_finding("Op. Dr. Ayşe X", "Budapest, Hungary") is None  # registry is Turkish
+
+
+def test_clinic_queries_keep_the_t5_rule(monkeypatch):
+    fake_registry(monkeypatch, [reg_hit(), practice_hit("Özel X Muayenehanesi")])
+    assert agent._registry_finding("X") is None  # two exact hits across categories: ambiguous, as before
+    fake_registry(monkeypatch, [practice_hit("X Muayenehanesi")])
+    assert agent._registry_finding("X")["check"] == "clinic_license"
