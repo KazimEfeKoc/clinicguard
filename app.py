@@ -205,7 +205,7 @@ def start_registry_bootstrap() -> dict:
     """A fresh server has no registry (data/ is not in git): download the Ministry lists once, in the
     background, so the first visitor is not kept waiting. Off with CLINICGUARD_AUTO_REGISTRY=0."""
     state = {"running": False, "error": ""}
-    if os.getenv("CLINICGUARD_AUTO_REGISTRY", "1") == "0" or registry_status()[0]:
+    if os.getenv("CLINICGUARD_AUTO_REGISTRY", "1") == "0" or registry_sources() >= {"moh_health_tourism", "pl_rpwdl"}:
         return state
     from clinicguard import registries
 
@@ -226,6 +226,20 @@ def start_registry_bootstrap() -> dict:
 def fully_cached(name: str, procedure: str) -> bool:
     """True when every required check is fresh in the store, so a run costs nothing."""
     return {f["check"] for f in get_store().fresh_findings(name, procedure)} >= set(REQUIRED_CHECKS)
+
+
+def registry_sources() -> set[str]:
+    """Registers already downloaded on this server (a new one is fetched on the next boot)."""
+    import sqlite3
+
+    from clinicguard import registries
+    if not Path(registries.DB_PATH).exists():
+        return set()
+    try:
+        with sqlite3.connect(registries.DB_PATH) as c:
+            return {r[0] for r in c.execute("SELECT DISTINCT source FROM registry_entry")}
+    except sqlite3.Error:
+        return set()
 
 
 @st.cache_data(ttl=60)
