@@ -29,3 +29,42 @@ def test_compare_reads_store_and_marks_unknown_clinics(tmp_path):
     assert c["rows"]["a clinic"]["reviews"] == "concern (high)"
     assert c["rows"]["Never Seen"]["clinic_license"] == "not checked" and c["scores"]["Never Seen"] is None
     assert c["scores"]["a clinic"]["light"] == "red"
+
+
+from types import SimpleNamespace as NS
+
+from clinicguard.advisor import answer, report_markdown
+
+REPORT = {"clinic_name": "A Clinic", "procedure": "Rhinoplasty", "summary": "s",
+          "findings": [{"check": "clinic_license", "status": "verified", "detail": "on the ministry list",
+                        "source_urls": [URL]}], "questions_to_ask": ["Who operates?"]}
+RISK = {"light": "yellow", "points": 75, "reasons": []}
+
+
+def test_report_markdown_has_verdict_sources_and_questions():
+    md = report_markdown(REPORT, RISK, "Istanbul, Turkey")
+    assert "YELLOW, 75/100" in md and f"[1]({URL})" in md and "Who operates?" in md and "Istanbul, Turkey" in md
+
+
+def test_advisor_answers_from_report_context_only():
+    seen = {}
+
+    def create(**kw):
+        seen.update(kw)
+        return NS(choices=[NS(message=NS(content="Licence verified [" + URL + "]."))])
+
+    client = NS(chat=NS(completions=NS(create=create)))
+    others = [{"target": "B Clinic", "report": {"summary": "b"}, "risk": {"light": "green", "points": 90}}]
+    reply = answer("Is it licensed?", REPORT, RISK, [], "baseline", others=others, client=client)
+    assert URL in reply
+    ctx = seen["messages"][1]["content"]
+    assert "on the ministry list" in ctx and "B Clinic" in ctx and "tools" not in seen  # no search tools
+
+
+def test_recent_reports_lists_newest_per_clinic(tmp_path):
+    store = Store(tmp_path / "s.db")
+    store.save("A", "Rhinoplasty", {"summary": "old"}, {"light": "red"}, [], now=1)
+    store.save("A", "Rhinoplasty", {"summary": "new"}, {"light": "green"}, [], now=2)
+    store.save("B", "Hair transplant", {"summary": "b"}, {}, [], now=3)
+    recent = store.recent_reports("Rhinoplasty")
+    assert [(r["target"], r["report"]["summary"]) for r in recent] == [("A", "new")]

@@ -128,3 +128,11 @@ class Store:
                             "ORDER BY (procedure = ?) DESC, created_at DESC LIMIT 1",
                             (entity_key(target), procedure or "")).fetchone()
         return json.loads(row[0]) if row else None
+
+    def recent_reports(self, procedure: str, limit: int = 10) -> list[dict]:
+        """Newest report per clinic for a procedure: what the advisor may compare against."""
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT target, report_json, risk_json, MAX(created_at) FROM reports WHERE procedure=? "
+                "GROUP BY entity_key ORDER BY MAX(created_at) DESC LIMIT ?", (procedure, limit)).fetchall()
+        return [{"target": t, "report": json.loads(r), "risk": json.loads(k)} for t, r, k, _ in rows]
