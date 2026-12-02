@@ -18,7 +18,8 @@ def load_cases() -> list[dict]:
 
 
 def run_case(provider: str, case: dict) -> dict:
-    r = agent.run(case["target"], case["procedure"], provider)
+    # cache off: each model must research from scratch, or the second one would reuse the first one's evidence
+    r = agent.run(case["target"], case["procedure"], provider, use_cache=False)
     light = r.risk["light"] if r.risk else ""
     return {"provider": provider, "id": case["id"], "target": case["target"],
             "expected": case["expected_light"], "got": light,

@@ -1,6 +1,7 @@
 """Settings loaded from .env. Placeholder values ("your-...") count as missing."""
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -45,3 +46,4 @@ def provider(name: str) -> Provider:
 PROVIDERS = ("nebius", "baseline")
 TAVILY_API_KEY = _env("TAVILY_API_KEY")
 MAX_STEPS = int(_env("MAX_STEPS", "14") or 14)
+DB_PATH = _env("CLINICGUARD_DB") or str(Path(__file__).resolve().parents[1] / "data" / "clinicguard.db")

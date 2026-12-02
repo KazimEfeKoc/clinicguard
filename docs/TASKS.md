@@ -1,0 +1,27 @@
+# Tasks
+
+The shared board. Claim a task by putting your name in **Owner** and setting **Status** to `in progress`
+in your branch's first commit. A file listed under **Touches** belongs to that task while it is open:
+other tasks do not edit it until the task is merged. Interfaces are in [CONTRACT.md](CONTRACT.md).
+
+Status: `todo` → `in progress` → `review` (PR open) → `done` (merged).
+
+| ID | Task | Owner | Branch / PR | Depends on | Touches | Status |
+|---|---|---|---|---|---|---|
+| T1 | SQLite evidence store + TTL cache | Berat | `feat/evidence-store` (review: Efe) | | `store.py`, `agent.py`, `config.py`, `app.py`, `bench/run_bench.py`, `tests/test_offline.py` | review |
+| T2 | Parallel sub-agents per check + cheap-model page summaries | Efe | `feat/parallel-checks` | T1 | `agent.py`, `tools.py`, new `subagents.py` | todo |
+| T3 | Registry bulk download (Ministry of Health, JCI) | Berat | `feat/registries` | | new `registries.py`, new `tests/test_registries.py`, `README.md` | todo |
+| T4 | Advisor chat layer (`explain_score`, `compare` first) | Berat | `feat/advisor` | T1 | new `advisor.py`, `app.py` | todo |
+| T5 | Wire registry lookups into the agent | | | T1, T3 | `agent.py` | todo |
+| T6 | Cold-start crawl of top clinics | | | T1, T2 | new `bench/seed.py` | todo |
+| T7 | Put gpt-5.5 prices in `.env` (5.00 / 30.00, see `bench/RESULTS.md`) | Berat | | | `.env` (local only) | todo |
+| T8 | Fill `bench/testset.csv` with labelled clinics | Berat | | | `bench/testset.csv` | todo |
+| T9 | Nemotron run on Nebius (needs `NEBIUS_API_KEY`) | Efe | | T7, T8 | `bench/RESULTS.md`, `NEMOTRON.md` | todo |
+
+## Open questions
+
+- Can the Ministry of Health authorisation list be downloaded, or must it be scraped? (T3)
+- Do ISAPS and TPRECD allow automated access to their member directories? (T3)
+- Which disclaimer does the recommend feature need? (T4)
+- Stay on SQLite, or move to Postgres for a hosted Streamlit deploy?
+- Cold start: Istanbul and Antalya with 50-100 clinics, or one city first? (T6)

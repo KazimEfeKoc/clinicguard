@@ -14,6 +14,8 @@ st.caption("Independent safety check before you book cosmetic surgery abroad. No
 
 with st.sidebar:
     provider = st.radio("Model", config.PROVIDERS, format_func=lambda p: f"{p}: {config.provider(p).model or 'not set'}")
+    fresh = st.checkbox("Fresh check (ignore saved evidence)",
+                        help="Saved findings are reused until they expire (7 to 90 days depending on the check).")
 
 target = st.text_input("Clinic or surgeon (name or website)")
 procedure = st.selectbox("Procedure", ["Hair transplant", "Rhinoplasty", "Breast augmentation",
@@ -21,7 +23,7 @@ procedure = st.selectbox("Procedure", ["Hair transplant", "Rhinoplasty", "Breast
 
 if st.button("Run safety check", type="primary", disabled=not target):
     with st.status("Investigating…", expanded=True) as status:
-        result = agent.run(target, procedure, provider, on_event=st.write)
+        result = agent.run(target, procedure, provider, on_event=st.write, use_cache=not fresh)
         status.update(label="Done" if result.report else "Failed", state="complete" if result.report else "error")
 
     if result.error and not result.report:
@@ -32,6 +34,9 @@ if st.button("Run safety check", type="primary", disabled=not target):
         st.subheader(f"{icon} {report.get('clinic_name', target)}: {risk['points']}/100")
         st.write(text)
         st.info(report.get("summary", ""))
+        if result.cached_checks:
+            st.caption("Reused saved evidence for: " + ", ".join(result.cached_checks)
+                       + ". Tick 'Fresh check' in the sidebar to research everything again.")
 
         for f in report.get("findings", []):
             sev = f" ({f['severity']})" if f.get("status") == "concern" and f.get("severity") else ""

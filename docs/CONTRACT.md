@@ -1,0 +1,78 @@
+# ClinicGuard contract
+
+The interfaces and rules every branch must keep. Change this file only in a PR that also changes the code
+it describes, and say so in the PR title (`contract: ...`). Work in progress is tracked in
+[TASKS.md](TASKS.md).
+
+## Invariants (never break these)
+
+1. **Grounding.** Every finding with status `verified` or `concern` cites at least one URL that was really
+   retrieved in that run (search hit or read page) or comes from the evidence store. Code enforces this in
+   `agent.grounding_problems`; the model is never trusted on it.
+2. **Deterministic verdict.** Only `clinicguard/scoring.py` turns findings into points and a light. The
+   model reports evidence, it never picks the colour.
+3. **Missing evidence is not wrongdoing.** Not found = `not_found`, neutral wording, no accusations.
+4. **The cache never launders.** Only findings whose citations were all retrieved are stored
+   (`agent._save`).
+5. **Fair benchmark.** `bench/run_bench.py` always calls `agent.run(..., use_cache=False)`.
+6. **No secrets in git.** Keys live in `.env`; new settings get a placeholder in `.env.example`.
+7. **Offline tests.** `pytest -q` needs no network and no keys. Tests use fakes and a temp database.
+
+## Finding (the unit everything exchanges)
+
+Defined by `submit_report` in `clinicguard/tools.py`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `check` | enum | `surgeon_credentials`, `clinic_license`, `accreditation`, `malpractice_news`, `reviews`, `pricing`, `other` |
+| `status` | enum | `verified`, `not_found`, `concern` |
+| `severity` | enum, optional | `low`, `medium`, `high`; only with `concern` |
+| `detail` | string | Neutral, one or two sentences |
+| `source_urls` | string[] | Required for `verified` and `concern` |
+
+A report is `{clinic_name, surgeon_name?, procedure, summary, findings[], questions_to_ask[]?}`.
+
+## Agent: `clinicguard/agent.py`
+
+```python
+run(target, procedure, provider_name="nebius", on_event=None, client=None, tavily=None,
+    use_cache=True, store=None) -> RunResult
+```
+
+`RunResult`: `provider, model, report, risk, events, prompt_tokens, completion_tokens, cost_usd,
+latency_s, steps, grounded_ratio, cached_checks, error`. `risk` is `scoring.score(report)`:
+`{points, light, reasons}`.
+
+## Evidence store: `clinicguard/store.py` (layer B)
+
+```python
+Store(path)
+  .fresh_findings(target, procedure, now=None) -> list[Finding + retrieved_at]
+  .save(target, procedure, report, risk, findings, provider="", model="", now=None)
+  .latest_report(target, procedure=None) -> dict | None   # same procedure preferred
+entity_key(name) -> str   # 'Acıbadem  Maslak' == 'acibadem maslak'
+```
+
+- One batch of findings per `(entity_key, check, scope)`; `save` replaces it.
+- `scope` is the normalised procedure for `pricing`, empty otherwise.
+- TTL in days: `clinic_license` 30, `accreditation` 90, `surgeon_credentials` 90, `malpractice_news` 7,
+  `reviews` 14, `pricing` 30, `other` 30. A check whose batch holds only `not_found` expires after
+  min(TTL, 3) days, so misses are retried soon.
+- Database: `data/clinicguard.db` (git-ignored), override with `CLINICGUARD_DB`.
+
+## Registries: `clinicguard/registries.py` (layer A, planned, T3)
+
+```python
+refresh() -> dict[str, int]          # rows written per source
+lookup(name, city=None) -> list[RegistryEntry]
+```
+
+`RegistryEntry = {source, external_id, name, city, valid_until, url}`. `source` is one of `moh_health_tourism`,
+`jci`, `isaps`, `tprecd`. Database: `data/registries.db`, override with `CLINICGUARD_REGISTRY_DB`.
+A hit can become a `verified` finding whose `source_urls` is the entry's `url`.
+
+## Advisor: planned, T4
+
+Chat agent over the store. Tools: `get_clinic`, `get_surgeon`, `explain_score`, `compare`, `recommend`,
+`investigate`. Recommendations only rank clinics whose core checks (`clinic_license`,
+`surgeon_credentials`) are fresh, and always show the ranking criteria.
