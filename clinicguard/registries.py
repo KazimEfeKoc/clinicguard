@@ -40,7 +40,18 @@ USER_AGENT = "ClinicGuard-registry-refresh/0.1 (weekly; public health tourism li
 GENERIC = {"ozel", "private", "hastanesi", "hastane", "hospital", "hospitals", "klinik", "klinigi", "clinic",
            "clinics", "tip", "merkezi", "medical", "center", "centre", "muayenehanesi", "muayenehane",
            "saglik", "health", "group", "grubu", "dr", "op", "prof", "doc", "uzm", "dt", "the", "ve", "and",
-           "turkey", "turkiye"}
+           "turkey", "turkiye",
+           # Polish: legal forms and kinds of facility
+           "niepubliczny", "zaklad", "opieki", "zdrowotnej", "nzoz", "zoz", "sp", "z", "o", "spolka", "akcyjna",
+           "przychodnia", "szpital", "gabinet", "klinika", "kliniki", "centrum", "medyczne", "medyczny", "lekarska", "lekarski",
+           "praktyka", "poland", "polska"}
+
+# Poland: Ministry of Health register of healthcare providers (RPWDL), open data, CC BY 4.0, updated daily
+PL_DATASET = "https://dane.gov.pl/pl/dataset/728"
+PL_ZIP = ("https://rpwdl2.ezdrowie.gov.pl/api/rpwdl-public-resource/ledgers-zip/initial"
+          "?fileTypeInsideZip=CSV&activityType=HEALTHCARE_PROVIDER&activeLedgers=true")
+PL_MIN_ROWS = 10_000
+PL_ATTRIBUTION = "Source: RPWDL, Ministry of Health of Poland (dane.gov.pl), CC BY 4.0"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS registry_entry (
@@ -134,7 +145,8 @@ class Registry:
             return c.execute("SELECT COUNT(*) FROM registry_entry WHERE source=? AND category=?",
                              (source, category)).fetchone()[0]
 
-    def lookup(self, name: str, city: str | None = None, min_score: float = 0.85, limit: int = 5) -> list[dict]:
+    def lookup(self, name: str, city: str | None = None, min_score: float = 0.85, limit: int = 5,
+               source: str | None = None) -> list[dict]:
         """Entries whose distinctive words match the name. Score 1.0 = same distinctive words (the entry's
         city ignored); a partial overlap or a typo scores 0.85-0.99 and is only a possible match."""
         q = match_key(name)
@@ -144,7 +156,9 @@ class Registry:
         city_key = entity_key(city) if city else ""
         hits = []
         with self._conn() as c:
-            for row in c.execute("SELECT * FROM registry_entry"):
+            rows = c.execute("SELECT * FROM registry_entry WHERE source=?", (source,)) if source else \
+                c.execute("SELECT * FROM registry_entry")
+            for row in rows:
                 key = row["name_key"]
                 if not key or (city_key and entity_key(row["city"] or "") != city_key):
                     continue
@@ -197,14 +211,73 @@ def refresh(registry: Registry | None = None, client: httpx.Client | None = None
                 continue
             written[f"moh_health_tourism/{category}"] = registry.replace_category(
                 "moh_health_tourism", category, entries)
+        if os.getenv("CLINICGUARD_REGISTRY_PL", "1") != "0":
+            written.update(refresh_pl(registry, client))
     finally:
         if own_client:
             client.close()
     return written
 
 
-def lookup(name: str, city: str | None = None) -> list[dict]:
-    return Registry().lookup(name, city)
+def _active(value: str | None) -> bool:
+    return (value or "NULL").strip() in ("", "NULL")
+
+
+def parse_pl_zip(data: bytes, fetched_at: float) -> dict[str, list[dict]]:
+    """RPWDL ZIP -> active establishments (zaklady.csv) and providers (podmioty.csv)."""
+    import csv
+    import zipfile
+
+    out = {"pl_establishment": [], "pl_provider": []}
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        def rows(name):
+            with z.open(name) as f:
+                yield from csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig"), delimiter=";")
+        for r in rows("zaklady.csv"):
+            if _active(r.get("Data zakończenia działalności")) and (r.get("Nazwa") or "").strip():
+                out["pl_establishment"].append(_pl_entry(r, "pl_establishment", f"{r.get('ID Księgi')}-{r.get('ID ZOZ')}",
+                                                         fetched_at))
+        for r in rows("podmioty.csv"):
+            if _active(r.get("Data wykreślenia z rejestru")) and _active(r.get("Data zakończenia działalności")) \
+                    and (r.get("Nazwa") or "").strip():
+                out["pl_provider"].append(_pl_entry(r, "pl_provider", r.get("ID Księgi"), fetched_at))
+    return out
+
+
+def _pl_entry(r: dict, category: str, ext: str | None, fetched_at: float) -> dict:
+    name = _clean(r.get("Nazwa"))
+    street = " ".join(_clean(r.get(k)) for k in ("Ulica", "Budynek") if _clean(r.get(k)) not in ("", "NULL"))
+    return {"source": "pl_rpwdl", "external_id": f"{category}:{ext}", "category": category, "name": name,
+            "name_key": match_key(name), "city": _clean(r.get("Miejscowość")).title(),
+            "facility_type": "healthcare provider" if category == "pl_provider" else "establishment",
+            "address": street, "phone": _clean(r.get("Telefon")).replace("NULL", ""), "url": PL_DATASET,
+            "fetched_at": fetched_at}
+
+
+def refresh_pl(registry: Registry, client: httpx.Client, fetch=None) -> dict[str, int]:
+    """Download the Polish register (about 35 MB ZIP) and replace its rows; a short parse keeps old rows."""
+    try:
+        if fetch is None:
+            r = client.get(PL_ZIP)
+            r.raise_for_status()
+            data = r.content
+        else:
+            data = fetch()
+        parsed = parse_pl_zip(data, time.time())
+    except Exception as e:
+        print(f"pl_rpwdl: kept previous rows ({type(e).__name__}: {e})", file=sys.stderr)
+        return {}
+    written = {}
+    for category, entries in parsed.items():
+        if len(entries) < PL_MIN_ROWS:
+            print(f"pl_rpwdl/{category}: only {len(entries)} rows parsed, kept previous rows", file=sys.stderr)
+            continue
+        written[f"pl_rpwdl/{category}"] = registry.replace_category("pl_rpwdl", category, entries)
+    return written
+
+
+def lookup(name: str, city: str | None = None, source: str | None = None) -> list[dict]:
+    return Registry().lookup(name, city, source=source)
 
 
 def main(argv: list[str]) -> None:
