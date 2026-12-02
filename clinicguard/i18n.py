@@ -191,6 +191,13 @@ TR = {
         "atıf yapılan sayfalar üzerinden kontrol edilir.",
     "🛡️ ClinicGuard · independent, no clinic commissions": "🛡️ ClinicGuard · bağımsız, klinik komisyonu yok",
     "Summarises public sources. Not medical advice.": "Açık kaynakları özetler. Tıbbi tavsiye değildir.",
+    # public deploy
+    "Today's free checks are used up. Clinics checked recently still open instantly, and the sample report "
+    "shows a full result. New checks reopen tomorrow.":
+        "Bugünkü ücretsiz kontroller doldu. Yakın zamanda kontrol edilen klinikler yine anında açılır, örnek rapor "
+        "da tam bir sonuç gösterir. Yeni kontroller yarın yeniden açılır.",
+    "<b>🏛</b><span>Downloading the Turkish Ministry registry, ready in about a minute</span>":
+        "<b>🏛</b><span>Sağlık Bakanlığı kaydı indiriliyor, yaklaşık bir dakikada hazır</span>",
     # countries and procedures (display only; the agent receives the English value)
     "Turkey": "Türkiye", "Hungary": "Macaristan", "Poland": "Polonya", "Czechia": "Çekya", "Croatia": "Hırvatistan",
     "Lithuania": "Litvanya", "Latvia": "Letonya", "Albania": "Arnavutluk", "Serbia": "Sırbistan",

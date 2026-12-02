@@ -200,3 +200,20 @@ def test_ui_renders_in_turkish(tmp_path, monkeypatch):
     assert [tab.label for tab in at.tabs][:3] == ["Kontroller", "Bu puan neden", "Kliniğe sorulacaklar"]
     page = " ".join(m.value for m in at.markdown)
     assert "Rezervasyondan önce sorun" in page and "doğrulandı" in page
+
+
+def test_daily_limit_blocks_new_research_but_not_cached_clinics(tmp_path, monkeypatch):
+    from clinicguard import agent
+    from clinicguard.store import Store
+    monkeypatch.setenv("CLINICGUARD_DAILY_LIMIT", "1")
+    store = Store(str(tmp_path / "t.db"))
+    store.record_run()
+    calls = []
+    monkeypatch.setattr(agent, "run", lambda *a, **k: calls.append(a) or agent.RunResult(provider="b", model="m",
+                                                                                        error="stop"))
+    at = _app(tmp_path, monkeypatch).run()
+    at.text_input(key="f_name").input("Brand New Clinic")
+    at.button(key="run").click().run()
+    assert not at.exception and not calls
+    assert any("free checks are used up" in w.value for w in at.warning)
+    assert store.runs_today() == 1

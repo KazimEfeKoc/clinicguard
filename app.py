@@ -1,7 +1,9 @@
 """Streamlit web UI. Run: .venv\\Scripts\\streamlit run app.py"""
 import html
-from pathlib import Path
 import inspect
+import os
+import threading
+from pathlib import Path
 from urllib.parse import urlparse
 
 import streamlit as st
@@ -11,7 +13,7 @@ from clinicguard.advisor import CHECK_LABELS, answer, compare, explain_score, re
 from clinicguard import samples as samples_mod
 from clinicguard.samples import as_result, load_samples
 from clinicguard.i18n import LANGS, translate
-from clinicguard.store import Store
+from clinicguard.store import REQUIRED_CHECKS, Store
 
 try:  # Efe's HTML export (E2); the UI works without it
     from clinicguard import export
@@ -190,7 +192,38 @@ def get_samples() -> list[dict]:
     return _samples(str(samples_mod.SAMPLES_DIR))
 
 
-@st.cache_data(ttl=600)
+DAILY_LIMIT = int(os.getenv("CLINICGUARD_DAILY_LIMIT", "50") or 50)  # model-backed checks per day (UTC)
+
+
+@st.cache_resource
+def start_registry_bootstrap() -> dict:
+    """A fresh server has no registry (data/ is not in git): download the Ministry lists once, in the
+    background, so the first visitor is not kept waiting. Off with CLINICGUARD_AUTO_REGISTRY=0."""
+    state = {"running": False, "error": ""}
+    if os.getenv("CLINICGUARD_AUTO_REGISTRY", "1") == "0" or registry_status()[0]:
+        return state
+    from clinicguard import registries
+
+    def work():
+        try:
+            registries.refresh()
+        except Exception as e:  # the app works without the registry; the trust strip says so
+            state["error"] = type(e).__name__
+        finally:
+            state["running"] = False
+            registry_status.clear()
+
+    state["running"] = True
+    threading.Thread(target=work, daemon=True, name="registry-bootstrap").start()
+    return state
+
+
+def fully_cached(name: str, procedure: str) -> bool:
+    """True when every required check is fresh in the store, so a run costs nothing."""
+    return {f["check"] for f in get_store().fresh_findings(name, procedure)} >= set(REQUIRED_CHECKS)
+
+
+@st.cache_data(ttl=60)
 def registry_status() -> tuple[int, str]:
     """(facilities, last refresh date) of the local Ministry registry; (0, '') if never downloaded."""
     import sqlite3
@@ -266,6 +299,8 @@ def run_check(name: str, city: str, country: str, procedure: str, provider: str,
     kwargs = {"location": location} if "location" in inspect.signature(agent.run).parameters else {}
     target = name if kwargs or not location else f"{name}, {location}"
     result = agent.run(target, procedure, provider, on_event=on_event, use_cache=not fresh, **kwargs)
+    if result.prompt_tokens:
+        get_store().record_run()
     if result.report:
         box.empty()
     st.session_state.update(result=result, query={"name": name, "location": location, "procedure": procedure,
@@ -453,6 +488,7 @@ if st.query_params.get("lang") in LANGS and "lang" not in st.session_state:
     st.session_state.lang = st.query_params.get("lang")
 admin = st.query_params.get("admin") == "1"
 samples = get_samples()
+bootstrap = start_registry_bootstrap()
 n_reg, reg_date = registry_status()
 has_result = "result" in st.session_state
 
@@ -510,6 +546,12 @@ if not has_result:
 autorun = st.session_state.pop("autorun", False)
 if submitted and not name.strip():
     st.warning(t("Enter a clinic or surgeon name first."))
+elif (submitted or autorun) and not admin and get_store().runs_today() >= DAILY_LIMIT \
+        and not fully_cached(name.strip(), procedure):
+    st.warning(t("Today's free checks are used up. Clinics checked recently still open instantly, and the "
+                 "sample report shows a full result. New checks reopen tomorrow."))
+    if samples:
+        st.button(t("📄 See a sample report"), on_click=show_sample, args=(samples[0],), key="sample-after-limit")
 elif submitted or autorun:
     run_check(name.strip(), city.strip(), "" if country == "Other" else country, procedure, provider,
               fresh and not autorun)
@@ -538,7 +580,9 @@ if res := st.session_state.get("result"):
 else:
     reg_stat = t("<b>{n}</b><span>licensed facilities from the Turkish Ministry of Health{updated}</span>",
                  n=f"{n_reg:,}", updated=t(", updated {date}", date=reg_date) if reg_date else "") if n_reg else \
-        t("<b>🏛</b><span>Government licence registries checked first where available</span>")
+        (t("<b>🏛</b><span>Downloading the Turkish Ministry registry, ready in about a minute</span>")
+         if bootstrap.get("running") else
+         t("<b>🏛</b><span>Government licence registries checked first where available</span>"))
     st.markdown(
         f"<div class='cg-trust'><div>{reg_stat}</div><div>"
         + t("<b>100%</b><span>of cited sources must be pages the agent actually read; others are removed</span>")
