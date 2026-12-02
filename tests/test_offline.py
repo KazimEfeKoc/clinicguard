@@ -358,3 +358,20 @@ def test_failed_search_does_not_end_the_check():
     r = agent.run("X", "Rhinoplasty", client=client, tavily=DownTavily(), use_cache=False)
     assert r.error is None and r.report is not None
     assert any("Search unavailable" in e for e in r.events)
+
+
+def test_last_steps_offer_only_submit_report(monkeypatch):
+    monkeypatch.setattr(config, "MAX_STEPS", 4)
+    seen_tools = []
+
+    class Recorder(FakeClient):
+        def _create(self, **kw):
+            seen_tools.append([t["function"]["name"] for t in kw["tools"]])
+            return super()._create(**kw)
+
+    client = Recorder([reply(call("1", "web_search", {"query": "q"})), reply(call("2", "web_search", {"query": "q"})),
+                       reply(call("3", "submit_report", {"clinic_name": "X", "procedure": "Rhinoplasty",
+                                                          "summary": "s", "findings": []}))])
+    r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily(), use_cache=False)
+    assert r.report is not None and r.error is None
+    assert seen_tools[0] != ["submit_report"] and seen_tools[2] == ["submit_report"]

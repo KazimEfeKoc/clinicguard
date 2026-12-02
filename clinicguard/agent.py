@@ -269,21 +269,29 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     complaint_searched = False
     sampling = {"temperature": 0.2}
 
-    def complete():
+    submit_only = [t for t in TOOLS if t["function"]["name"] == "submit_report"]
+
+    def complete(final: bool = False):
         nonlocal sampling
         try:
+            # on the last steps only submit_report is offered, so a long investigation still ends in a report
             return client.chat.completions.create(
-                model=prov.model, messages=messages, tools=TOOLS, tool_choice="auto", **sampling)
+                model=prov.model, messages=messages, tools=submit_only if final else TOOLS, tool_choice="auto",
+                **sampling)
         except BadRequestError as e:
             if sampling and "temperature" in str(e):  # some reasoning models only accept the default
                 sampling = {}
-                return complete()
+                return complete(final)
             raise
 
     try:
         for step in range(config.MAX_STEPS):
             res.steps = step + 1
-            resp = complete()
+            final = step >= config.MAX_STEPS - 2
+            if final and step == config.MAX_STEPS - 2:
+                messages.append({"role": "user", "content": "Step limit reached. Stop researching and call "
+                                 "submit_report now with the evidence you have; mark anything unverified not_found."})
+            resp = complete(final)
             if resp.usage:
                 res.prompt_tokens += resp.usage.prompt_tokens
                 res.completion_tokens += resp.usage.completion_tokens
