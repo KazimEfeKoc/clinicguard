@@ -174,7 +174,7 @@ _real_registry_hits = agent._registry_hits
 @pytest.fixture(autouse=True)
 def no_real_registry(monkeypatch):
     """Keep every test hermetic: never read a local data/registries.db."""
-    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None: [])
+    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None, source=None: [])
 
 
 def reg_hit(name="Özel X Hastanesi", score=1.0):
@@ -182,7 +182,7 @@ def reg_hit(name="Özel X Hastanesi", score=1.0):
 
 
 def fake_registry(monkeypatch, hits):
-    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None: hits)
+    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None, source=None: hits)
 
 
 def license_findings(r):
@@ -254,7 +254,7 @@ def test_location_reaches_the_model_and_keeps_the_cache_key():
 
 def test_registry_only_for_turkey_and_with_the_city(monkeypatch):
     calls = []
-    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None: calls.append(city) or [reg_hit()])
+    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None, source=None: calls.append(city) or [reg_hit()])
     assert agent._registry_finding("X", "Budapest, Hungary") is None and calls == []
     assert agent._registry_finding("X", "İstanbul, Türkiye")["status"] == "verified" and calls == ["istanbul"]
     assert agent._registry_finding("X", "Turkey") and calls[-1] is None
@@ -375,3 +375,16 @@ def test_last_steps_offer_only_submit_report(monkeypatch):
     r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily(), use_cache=False)
     assert r.report is not None and r.error is None
     assert seen_tools[0] != ["submit_report"] and seen_tools[2] == ["submit_report"]
+
+
+def test_complaints_marked_verified_become_a_low_concern():
+    sik = "https://www.sikayetvar.com/acibadem/maslak"
+    found = {"check": "reviews", "status": "verified", "source_urls": [sik],
+             "detail": "Şikayetvar lists multiple patient grievances, indicating a pattern of complaints."}
+    clean = {"check": "reviews", "status": "verified", "source_urls": [sik],
+             "detail": "No significant complaints were found on Şikayetvar."}
+    other = {"check": "reviews", "status": "verified", "source_urls": ["https://trustpilot.example"],
+             "detail": "Some complaints on a review site."}
+    out = agent._flag_complaint_patterns([found, clean, other])
+    assert (out[0]["status"], out[0]["severity"]) == ("concern", "low")
+    assert out[1]["status"] == "verified" and out[2]["status"] == "verified"
