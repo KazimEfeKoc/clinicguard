@@ -1,0 +1,123 @@
+{
+ "result": {
+  "provider": "nebius",
+  "model": "nvidia/nemotron-3-super-120b-a12b",
+  "steps": 12,
+  "latency_s": 44.22,
+  "prompt_tokens": 90558,
+  "completion_tokens": 3013,
+  "cost_usd": 0.0298791,
+  "grounded_ratio": 1.0,
+  "risk": {
+   "points": 100,
+   "light": "green",
+   "reasons": []
+  },
+  "error": null,
+  "searches": 10,
+  "reads": 1,
+  "findings": [
+   [
+    "surgeon_credentials",
+    "verified",
+    null,
+    2
+   ],
+   [
+    "accreditation",
+    "verified",
+    null,
+    2
+   ],
+   [
+    "malpractice_news",
+    "not_found",
+    null,
+    0
+   ],
+   [
+    "reviews",
+    "verified",
+    null,
+    3
+   ],
+   [
+    "pricing",
+    "verified",
+    null,
+    2
+   ],
+   [
+    "clinic_license",
+    "verified",
+    null,
+    1
+   ]
+  ],
+  "max_steps": 14,
+  "tavily_mode": "keyless"
+ },
+ "report": {
+  "clinic_name": "Acibadem Maslak Hospital",
+  "procedure": "Rhinoplasty",
+  "summary": "Acibadem Maslak Hospital holds JCI accreditation and Turkish health tourism authorization. The surgeon offering rhinoplasty, Dr. Okan Acıcıbe, is a board‑certified plastic surgeon with ISAPS membership. Pricing for rhinoplasty is within the typical Turkish market range and no malpractice news or concerning review patterns were identified.",
+  "findings": [
+   {
+    "check": "surgeon_credentials",
+    "status": "verified",
+    "detail": "Dr. Okan Acıcıbe is a specialist in plastic, reconstructive, and aesthetic surgery, completed residency in 2023 at Ankara Bilkent City Hospital, and is an active member of ISAPS.",
+    "source_urls": [
+     "https://www.acibadembeautycenter.com/en/doctors/okan-acicbe-md",
+     "https://www.acibadem.com.tr/en/doctor/okan-acicbe"
+    ]
+   },
+   {
+    "check": "accreditation",
+    "status": "verified",
+    "detail": "Acibadem Maslak Hospital holds Joint Commission International (JCI) accreditation.",
+    "source_urls": [
+     "https://tabeebakhealthcare.com/en/hospitals/acibadem-maslak-hospital",
+     "https://www.acibadem.com.tr/en/hospital/maslak-hospital"
+    ]
+   },
+   {
+    "check": "malpractice_news",
+    "status": "not_found",
+    "detail": "No lawsuits, complaints, deaths, or regulator actions involving the clinic or surgeon were located in news sources.",
+    "source_urls": []
+   },
+   {
+    "check": "reviews",
+    "status": "verified",
+    "detail": "Patient reviews on Flymedi (9.6/10), Trustpilot (4.6/5 Excellent), and Bestclinic.co.uk are predominantly positive with no evident patterns of fake feedback.",
+    "source_urls": [
+     "https://flymedi.com/acibadem-maslak-hospital/43?tId=300",
+     "https://www.trustpilot.com/review/acibademhealthpoint.com",
+     "https://www.bestclinic.co.uk/clinic/acibadem-maslak"
+    ]
+   },
+   {
+    "check": "pricing",
+    "status": "verified",
+    "detail": "Rhinoplasty is advertised from €3,600, which falls within the typical Turkish market range of approximately €1,850–€7,000 for the procedure.",
+    "source_urls": [
+     "https://flymedi.com/acibadem-maslak-hospital/43?tId=300",
+     "https://drnazliselvi.com/rhinoplasty-in-turkey-cost-guide-for-2024"
+    ]
+   },
+   {
+    "check": "clinic_license",
+    "status": "verified",
+    "source_urls": [
+     "https://shgmturizmdb.saglik.gov.tr/TR-94834/yetkili-hastaneler.html"
+    ],
+    "detail": "Listed by the Turkish Ministry of Health as holding an international health tourism authorisation: Özel Acıbadem Maslak Hastanesi (İstanbul)."
+   }
+  ],
+  "questions_to_ask": [
+   "Can you provide the surgeon’s board certification details and proof of ISAPS membership?",
+   "What is included in the €3,600 rhinoplasty package (hospital stay, medication, follow‑up)?",
+   "How does the clinic handle postoperative complications or revisions?"
+  ]
+ }
+}

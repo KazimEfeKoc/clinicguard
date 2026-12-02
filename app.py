@@ -1,5 +1,6 @@
 """Streamlit web UI. Run: .venv\\Scripts\\streamlit run app.py"""
 import html
+from pathlib import Path
 import inspect
 from urllib.parse import urlparse
 
@@ -7,6 +8,7 @@ import streamlit as st
 
 from clinicguard import advisor, agent, config
 from clinicguard.advisor import CHECK_LABELS, answer, compare, explain_score, report_markdown
+from clinicguard import samples as samples_mod
 from clinicguard.samples import as_result, load_samples
 from clinicguard.store import Store
 
@@ -152,6 +154,16 @@ def is_gov(url: str) -> bool:
     return any(h in domain(url) + "." for h in GOV_HINTS)
 
 
+def is_practice_note(f: dict) -> bool:
+    """G8: the agent's registry note that a surgeon's private practice is authorised (check `other`)."""
+    return (f.get("check") == "other" and f.get("status") == "verified" and "private practice" in
+            (f.get("detail") or "").lower() and any(is_gov(u) for u in f.get("source_urls") or []))
+
+
+def check_label(f: dict) -> str:
+    return "Practice authorisation" if is_practice_note(f) else CHECK_LABELS.get(f.get("check"), f.get("check"))
+
+
 @st.cache_resource
 def _store(path: str) -> Store:
     return Store(path)
@@ -162,8 +174,12 @@ def get_store() -> Store:
 
 
 @st.cache_data
+def _samples(directory: str) -> list[dict]:
+    return load_samples(Path(directory))
+
+
 def get_samples() -> list[dict]:
-    return load_samples()
+    return _samples(str(samples_mod.SAMPLES_DIR))
 
 
 @st.cache_data(ttl=600)
@@ -276,6 +292,8 @@ def render_report(result, query: dict):
             f"{len(all_urls)} sources read"]
     if any(is_gov(u) for u in all_urls):
         tags.append("🏛 government registry")
+    if any(is_practice_note(f) for f in findings):
+        tags.append("🏛 practice authorised")
     if result.cached_checks:
         tags.append(f"{len(result.cached_checks)} reused")
     where = f"{esc(query['location'])} · " if query["location"] else ""
@@ -303,7 +321,7 @@ def render_report(result, query: dict):
                 label += f" ({f['severity']})"
             cols[i % 2].markdown(
                 f"<div class='cg-card'><h4><span class='cg-badge {cls}'>{icon}</span>"
-                f"{esc(CHECK_LABELS.get(f.get('check'), f.get('check')))} · <span style='font-weight:500'>"
+                f"{esc(check_label(f))} · <span style='font-weight:500'>"
                 f"{esc(label)}</span></h4><p>{esc(f.get('detail'))}</p>{sources_html(f.get('source_urls') or [])}"
                 f"</div>", unsafe_allow_html=True)
     with tab_why:

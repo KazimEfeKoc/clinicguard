@@ -134,3 +134,18 @@ def test_sample_report_shows_suggestion_chips_and_html_download(tmp_path, monkey
     chips = [b.label for b in at.button if b.key and b.key.startswith("idea-")]
     assert 1 <= len(chips) <= 3
     assert [d.label for d in at.get("download_button")] == ["⬇ Report (Markdown)", "⬇ Report (HTML, printable)"]
+
+
+def test_surgeon_practice_note_gets_badge_and_label(tmp_path, monkeypatch):
+    """G8 UI: the registry practice note is shown as 'Practice authorisation', never as surgeon credentials."""
+    note = {"check": "other", "status": "verified", "source_urls": ["https://shgmturizmdb.saglik.gov.tr/TR-94836/x.html"],
+            "detail": "The Ministry of Health lists a private practice under this name. This confirms the "
+                      "practice's authorisation, not the surgeon's specialty."}
+    sample = json.loads(json.dumps(SAMPLE))
+    sample["report"]["findings"].append(note)
+    (tmp_path / "s.json").write_text(json.dumps(sample), encoding="utf-8")
+    at = _app(tmp_path, monkeypatch).run()
+    at.button(key="sample-s").click().run()
+    page = " ".join(m.value for m in at.markdown)
+    assert "practice authorised" in page and "Practice authorisation" in page
+    assert "Surgeon credentials · <span style='font-weight:500'>Verified" not in page
