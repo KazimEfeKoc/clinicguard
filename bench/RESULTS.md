@@ -34,6 +34,22 @@ Takeaways:
   capped at 600 chars and pages at 4,000 chars (commit 86bcf54); the effect is not measured yet.
 - The verdict is sensible: missing surgeon name drives the yellow. The UI should encourage entering a surgeon.
 
+## T1 cache check: gpt-5.5, 2026-12-02 13:10
+
+Same clinic run twice with `use_cache=True` on `feat/evidence-store` (empty store before run A).
+Input: `Acibadem Maslak Hospital`, `Rhinoplasty`.
+
+| Run | Model steps | Searches / reads | Latency | Tokens (in + out) | Cost | Verdict |
+|---|---|---|---|---|---|---|
+| A (empty store) | 14 | 31 / 4 | 173 s | 349,494 + 4,764 | $1.89 | yellow 65 |
+| B (repeat) | 0 | 0 / 0 | 0.0 s | 0 + 0 | $0.00 | yellow 65 (all 6 checks from store) |
+
+- Run B made no model call and no search, and returned the same score and reasons. T1 works on the real API.
+- Compared with run 1 (before snippets were trimmed): tokens 435k → 349k (−20%), cost $2.32 → $1.89. Latency
+  went up (140 s → 173 s) because this run took 14 steps, which is `MAX_STEPS`; one run each, so this is noise
+  until T2 is measured.
+- Same verdict as run 1. The model reported `reviews` twice (one low concern, one not_found).
+
 ## Run 2: Nemotron on Nebius
 
 _Pending: Nebius API key._

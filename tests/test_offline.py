@@ -143,3 +143,22 @@ def test_ungrounded_findings_are_not_stored():
 def test_cache_off_neither_reads_nor_writes(tmp_path):
     investigate(use_cache=False)
     assert not (tmp_path / "test.db").exists()
+
+
+def test_not_found_only_batches_expire_after_three_days(tmp_path):
+    store = Store(tmp_path / "s.db")
+    store.save("X", "Rhinoplasty", {}, {}, [
+        {"check": "surgeon_credentials", "status": "not_found", "source_urls": []},
+        {"check": "reviews", "status": "concern", "severity": "low", "source_urls": [URL]},
+        {"check": "reviews", "status": "not_found", "source_urls": []}], now=0)
+    checks = lambda day: sorted({f["check"] for f in store.fresh_findings("X", "Rhinoplasty", now=day * DAY)})
+    assert checks(2) == ["reviews", "surgeon_credentials"]
+    assert checks(4) == ["reviews"]  # a batch with a real finding keeps the full 14 days
+
+
+def test_cached_summary_comes_from_the_same_procedure(tmp_path):
+    store = Store(tmp_path / "s.db")
+    store.save("X", "Rhinoplasty", {"summary": "nose"}, {}, [], now=1)
+    store.save("X", "Hair transplant", {"summary": "hair"}, {}, [], now=2)
+    assert store.latest_report("X", "Rhinoplasty")["summary"] == "nose"
+    assert store.latest_report("X", "Liposuction")["summary"] == "hair"  # falls back to the newest
