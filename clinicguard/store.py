@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS reports (
 
 def entity_key(target: str) -> str:
     """Normalise a clinic name so 'Acıbadem  Maslak' and 'acibadem maslak' share evidence."""
-    text = target.replace("ı", "i").replace("İ", "i")
+    # letters NFKD does not split into base + accent: Turkish dotless i, Polish ł, and a few others
+    text = target.translate(str.maketrans({"ı": "i", "İ": "i", "ł": "l", "Ł": "l", "đ": "d", "Đ": "d",
+                                           "ø": "o", "Ø": "o", "ß": "ss"}))
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c)).casefold()
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())

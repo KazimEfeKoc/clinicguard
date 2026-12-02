@@ -106,24 +106,30 @@ def _save(cache: Store, target: str, procedure: str, report: dict, res: RunResul
         emit(f"Could not save evidence: {type(e).__name__}: {e}")
 
 
-def _registry_scope(location: str) -> tuple[bool, str | None]:
-    """The registry is Turkish: use it only when the location is empty or names Turkey. Returns (use, city)."""
+REGISTRY_BY_COUNTRY = {"turkey": "moh_health_tourism", "turkiye": "moh_health_tourism",
+                       "poland": "pl_rpwdl", "polska": "pl_rpwdl"}
+
+
+def _registry_scope(location: str) -> tuple[str | None, str | None]:
+    """Which official register applies, and the city to filter by: Turkey (also when no location is given)
+    -> the Ministry health-tourism lists, Poland -> RPWDL, anything else -> none. Returns (source, city)."""
     if not location.strip():
-        return True, None
+        return "moh_health_tourism", None
     parts = [entity_key(x) for x in location.split(",") if entity_key(x)]
-    if not any(w in ("turkey", "turkiye") for part in parts for w in part.split()):
-        return False, None
-    city = parts[0] if len(parts) > 1 and parts[0] not in ("turkey", "turkiye") else None
-    return True, city
+    source = next((REGISTRY_BY_COUNTRY[w] for part in parts for w in part.split() if w in REGISTRY_BY_COUNTRY), None)
+    if not source:
+        return None, None
+    city = parts[0] if len(parts) > 1 and parts[0] not in REGISTRY_BY_COUNTRY else None
+    return source, city
 
 
-def _registry_hits(target: str, city: str | None = None) -> list[dict]:
+def _registry_hits(target: str, city: str | None = None, source: str | None = None) -> list[dict]:
     """Ministry of Health registry lookup (layer A). No database or any error: no hits, silently."""
     try:
         from . import registries
         if not Path(registries.DB_PATH).exists():
             return []
-        return registries.lookup(target, city)
+        return registries.lookup(target, city, source) if source else registries.lookup(target, city)
     except Exception:
         return []
 
@@ -153,12 +159,20 @@ def _require_complaint_search(findings: list[dict], searched: bool) -> list[dict
 def _exact_hit(target: str, location: str, practice: bool | None = None) -> dict | None:
     """CONTRACT rule for callers: exactly one entry scoring 1.0, else nothing. `practice` limits the search to
     private practices (True), to everything else (False), or not at all (None)."""
-    use, city = _registry_scope(location)
-    if not use:
+    source, city = _registry_scope(location)
+    if not source:
         return None
-    exact = [h for h in _registry_hits(target, city) if h.get("score") == 1.0
+    exact = [h for h in _registry_hits(target, city, source) if h.get("score") == 1.0
              and (practice is None or (h.get("category") == "private_practice") == practice)]
-    return exact[0] if len(exact) == 1 else None
+    if source == "pl_rpwdl":
+        # RPWDL lists one place as provider and as establishment: same name and city in both = one hit
+        exact = list({(entity_key(h["name"]), entity_key(h.get("city") or ""), h.get("category")): h
+                      for h in exact}.values())
+        if len({(entity_key(h["name"]), entity_key(h.get("city") or "")) for h in exact}) == 1 and \
+                len(exact) == len({h.get("category") for h in exact}):
+            return exact[0]
+        return None
+    return exact[0] if len(exact) == 1 else None  # Turkey: several rows with one name stay ambiguous
 
 
 def _registry_finding(target: str, location: str = "") -> dict | None:
@@ -167,15 +181,20 @@ def _registry_finding(target: str, location: str = "") -> dict | None:
     h = _exact_hit(target, location, practice=False if looks_like_surgeon(target) else None)
     if not h:
         return None
-    return {"check": "clinic_license", "status": "verified", "source_urls": [h["url"]],
-            "detail": f"Listed by the Turkish Ministry of Health as holding an international health tourism "
-                      f"authorisation: {h['name']} ({h.get('city') or 'city not listed'})."}
+    where = f"{h['name']} ({h.get('city') or 'city not listed'})"
+    if h.get("source") == "pl_rpwdl":
+        detail = (f"Registered in Poland's official register of healthcare providers (RPWDL, Ministry of Health): "
+                  f"{where}. Source: RPWDL via dane.gov.pl, CC BY 4.0.")
+    else:
+        detail = (f"Listed by the Turkish Ministry of Health as holding an international health tourism "
+                  f"authorisation: {where}.")
+    return {"check": "clinic_license", "status": "verified", "source_urls": [h["url"]], "detail": detail}
 
 
 def _practice_finding(target: str, location: str = "") -> dict | None:
     """G8: a surgeon's own private practice in the registry. It proves the practice's authorisation only,
     so it is an `other` note and never settles surgeon_credentials (no specialty claim)."""
-    if not looks_like_surgeon(target):
+    if not looks_like_surgeon(target) or _registry_scope(location)[0] != "moh_health_tourism":
         return None
     h = _exact_hit(target, location, practice=True)
     if not h:
@@ -226,7 +245,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     # registry (layer A): a single exact Ministry of Health match settles clinic_license without the model
     reg = _registry_finding(target, location) if "clinic_license" not in res.cached_checks else None
     if reg:
-        emit("Registry: Ministry of Health lists the clinic's health tourism authorisation (clinic_license verified)")
+        emit("Registry: the official register lists this clinic (clinic_license verified)")
         cached = cached + [reg]
     practice = _practice_finding(target, location)
     if practice:

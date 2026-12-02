@@ -217,3 +217,9 @@ def test_daily_limit_blocks_new_research_but_not_cached_clinics(tmp_path, monkey
     assert not at.exception and not calls
     assert any("free checks are used up" in w.value for w in at.warning)
     assert store.runs_today() == 1
+
+
+def test_poland_shows_its_registry_note(tmp_path, monkeypatch):
+    at = _app(tmp_path, monkeypatch).run()
+    at.selectbox(key="f_country").select("Poland").run()
+    assert any("RPWDL" in m.value for m in at.markdown)
