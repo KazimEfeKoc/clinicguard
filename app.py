@@ -16,8 +16,8 @@ except ImportError:
     export = None
 
 LIGHTS = {"green": ("Low risk", "Low risk on the checks we could run.", "#1a7f4b"),
-          "yellow": ("Ask before booking", "Some key evidence is missing; ask the clinic before booking.", "#b7791f"),
-          "red": ("Serious concerns", "Serious concerns found; review the sources carefully.", "#c53030")}
+          "yellow": ("Ask before booking", "Some key evidence is missing; ask the clinic before booking.", "#8a5a00"),
+          "red": ("Serious concerns", "Serious concerns found; review the sources carefully.", "#b42318")}
 STATUS = {"verified": ("✓", "Verified", "ok"), "not_found": ("?", "No evidence found", "na"),
           "concern": ("!", "Concern", "bad")}
 FLAGS = {"Turkey": "🇹🇷", "Hungary": "🇭🇺", "Poland": "🇵🇱", "Czechia": "🇨🇿", "Croatia": "🇭🇷", "Lithuania": "🇱🇹",
@@ -47,56 +47,93 @@ GOV_HINTS = (".gov.", "saglik.gov.tr", ".gov")
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root { --navy: #0b2540; --blue: #1d5a87; --ink: #1c2733; --muted: #52606f; --line: #e3e8ee;
+  --soft: #f5f7fa; --green: #1a7f4b; --amber: #8a5a00; --red: #b42318; }
 html, body, [class*="css"], .stMarkdown, .stTextInput, .stSelectbox, button { font-family: 'Inter', sans-serif; }
-.block-container { max-width: 980px; padding-top: 1.6rem; }
-#MainMenu, footer { visibility: hidden; }
-.cg-hero { padding: 1.6rem 1.8rem; border-radius: 18px; background: linear-gradient(135deg, #0f2a4a, #1f5f8b);
-  color: #fff; margin-bottom: 1rem; }
-.cg-hero h1 { font-size: 1.9rem; margin: 0 0 .35rem 0; color: #fff; padding: 0; }
-.cg-hero p { margin: 0; opacity: .88; font-size: 1rem; max-width: 640px; }
-.cg-props { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .9rem; }
-.cg-prop { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-radius: 999px;
-  padding: .3rem .75rem; font-size: .82rem; }
-.cg-how { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7rem; margin: .4rem 0 1.2rem 0; }
-.cg-how div { border: 1px solid #e3e8ee; border-radius: 12px; padding: .75rem .85rem; background: #fff; }
-.cg-how b { display: block; font-size: .9rem; margin-bottom: .2rem; color: #0f2a4a; }
-.cg-how span { font-size: .8rem; color: #5b6b7d; }
-.cg-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: #6b7a8c; margin: .2rem 0 .3rem 0; }
-.cg-steps { display: flex; gap: .45rem; flex-wrap: wrap; margin: .5rem 0 .2rem 0; }
-.cg-step { padding: .33rem .7rem; border-radius: 999px; font-size: .8rem; border: 1px solid #d5dde6;
-  color: #5b6b7d; background: #f6f8fa; }
-.cg-step.done { background: #e6f4ec; border-color: #9fd3b4; color: #1a7f4b; }
-.cg-step.active { background: #e8f1fb; border-color: #8fb8e6; color: #1f5f8b; font-weight: 600; }
-.cg-count { font-size: .8rem; color: #6b7a8c; margin-top: .3rem; }
-.cg-verdict { border-radius: 18px; padding: 1.2rem 1.5rem; color: #fff; display: flex; align-items: center;
-  gap: 1.4rem; margin: .6rem 0 1rem 0; }
-.cg-ring { width: 92px; height: 92px; border-radius: 50%; flex: none; display: flex; align-items: center;
+.stApp { background: #fbfcfd; }
+.block-container { max-width: 1080px; padding-top: 0 !important; padding-bottom: 3rem; }
+#MainMenu, footer, header[data-testid="stHeader"] { visibility: hidden; height: 0; }
+section[data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid="stSidebarCollapsedControl"] {
+  display: none !important; }
+.cg-nav { display: flex; align-items: center; justify-content: space-between; padding: 1rem 0 .8rem 0; }
+.cg-logo { font-weight: 800; font-size: 1.15rem; color: var(--navy); letter-spacing: -.01em; }
+.cg-logo span { color: var(--blue); }
+.cg-nav nav a { color: var(--muted); text-decoration: none; font-size: .9rem; margin-left: 1.4rem; }
+.cg-nav nav a:hover { color: var(--navy); }
+.cg-hero { padding: 2.6rem 2.4rem 4.6rem 2.4rem; border-radius: 22px; color: #fff;
+  background: radial-gradient(1200px 400px at 85% -10%, rgba(255,255,255,.14), transparent 60%),
+              linear-gradient(135deg, #0b2540 0%, #164b74 60%, #1d5a87 100%); }
+.cg-hero .eyebrow { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+.cg-hero h1 { font-size: 2.6rem; line-height: 1.1; margin: .5rem 0 .8rem 0; color: #fff; padding: 0;
+  font-weight: 800; letter-spacing: -.02em; max-width: 720px; }
+.cg-hero p { margin: 0; opacity: .9; font-size: 1.08rem; max-width: 640px; line-height: 1.55; }
+.cg-hero.compact { padding: 1.2rem 1.6rem 3.4rem 1.6rem; }
+.cg-hero.compact h1 { font-size: 1.5rem; margin: .2rem 0; }
+div[data-testid="stVerticalBlockBorderWrapper"]:has(input[aria-label="Clinic or surgeon"]),
+div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(input[aria-label="Clinic or surgeon"]) {
+  background: #fff; border-radius: 18px !important; border: 1px solid var(--line) !important;
+  box-shadow: 0 18px 40px rgba(11,37,64,.14); margin-top: -3.2rem; padding: .4rem .6rem; position: relative; z-index: 2; }
+.stButton button[kind="primary"] { background: var(--navy); border: 0; border-radius: 12px; font-weight: 600;
+  padding: .7rem 1rem; font-size: 1rem; }
+.stButton button[kind="primary"]:hover { background: var(--blue); }
+.stButton button[kind="secondary"] { border-radius: 999px; border: 1px solid var(--line); color: var(--ink);
+  background: #fff; font-size: .85rem; }
+.stButton button[kind="secondary"]:hover { border-color: var(--blue); color: var(--blue); }
+.cg-note { font-size: .84rem; color: var(--muted); margin: .1rem 0 .2rem .2rem; }
+.cg-section { margin: 2.4rem 0 .8rem 0; }
+.cg-section h3 { font-size: 1.35rem; color: var(--navy); margin: 0 0 .3rem 0; padding: 0; font-weight: 700; }
+.cg-section p { color: var(--muted); margin: 0; font-size: .95rem; }
+.cg-trust { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; margin-top: 1.6rem; }
+.cg-trust div { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1rem; }
+.cg-trust b { display: block; font-size: 1.35rem; color: var(--navy); font-weight: 800; }
+.cg-trust span { font-size: .84rem; color: var(--muted); }
+.cg-how { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; margin-top: .8rem; }
+.cg-how div { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.05rem; }
+.cg-how i { font-style: normal; font-size: 1.4rem; display: block; margin-bottom: .4rem; }
+.cg-how b { display: block; font-size: .98rem; margin-bottom: .25rem; color: var(--navy); }
+.cg-how span { font-size: .85rem; color: var(--muted); line-height: 1.45; }
+.cg-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; margin-top: .8rem; }
+.cg-legend div { border-radius: 14px; padding: 1rem 1.1rem; color: #fff; }
+.cg-legend b { display: block; font-size: 1rem; margin-bottom: .2rem; }
+.cg-legend span { font-size: .86rem; opacity: .95; }
+.cg-label { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: .9rem 0 .3rem .2rem; }
+.cg-steps { display: flex; gap: .45rem; flex-wrap: wrap; margin: .8rem 0 .2rem 0; }
+.cg-step { padding: .36rem .75rem; border-radius: 999px; font-size: .82rem; border: 1px solid #d5dde6;
+  color: var(--muted); background: var(--soft); }
+.cg-step.done { background: #e6f4ec; border-color: #9fd3b4; color: var(--green); }
+.cg-step.active { background: #e8f1fb; border-color: #8fb8e6; color: var(--blue); font-weight: 600; }
+.cg-count { font-size: .8rem; color: var(--muted); margin-top: .3rem; }
+.cg-verdict { border-radius: 20px; padding: 1.4rem 1.6rem; color: #fff; display: flex; align-items: center;
+  gap: 1.5rem; margin: 1.2rem 0 1rem 0; box-shadow: 0 12px 30px rgba(11,37,64,.12); }
+.cg-ring { width: 98px; height: 98px; border-radius: 50%; flex: none; display: flex; align-items: center;
   justify-content: center; }
-.cg-ring div { width: 72px; height: 72px; border-radius: 50%; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; font-weight: 700; font-size: 1.6rem; line-height: 1; }
-.cg-ring small { font-size: .7rem; opacity: .85; font-weight: 500; }
-.cg-verdict h2 { margin: 0; font-size: 1.35rem; color: #fff; padding: 0; }
-.cg-verdict p { margin: .25rem 0 0 0; opacity: .92; font-size: .92rem; }
-.cg-tags { margin-top: .5rem; display: flex; gap: .4rem; flex-wrap: wrap; }
-.cg-tag { background: rgba(255,255,255,.18); border-radius: 999px; padding: .18rem .6rem; font-size: .75rem; }
-.cg-card { border: 1px solid #e3e8ee; border-radius: 12px; padding: .9rem 1rem; margin-bottom: .7rem; background: #fff; }
-.cg-card h4 { margin: 0 0 .25rem 0; padding: 0; font-size: .97rem; display: flex; align-items: center; gap: .5rem; }
-.cg-card p { margin: 0; font-size: .87rem; color: #44505e; }
-.cg-badge { width: 1.4rem; height: 1.4rem; border-radius: 50%; display: inline-flex; align-items: center;
+.cg-ring div { width: 78px; height: 78px; border-radius: 50%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; font-weight: 800; font-size: 1.7rem; line-height: 1; }
+.cg-ring small { font-size: .7rem; opacity: .9; font-weight: 500; }
+.cg-verdict h2 { margin: 0; font-size: 1.45rem; color: #fff; padding: 0; font-weight: 700; }
+.cg-verdict p { margin: .25rem 0 0 0; opacity: .95; font-size: .95rem; }
+.cg-tags { margin-top: .6rem; display: flex; gap: .4rem; flex-wrap: wrap; }
+.cg-tag { background: rgba(255,255,255,.2); border-radius: 999px; padding: .2rem .65rem; font-size: .78rem; }
+.cg-card { border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.05rem; margin-bottom: .75rem; background: #fff; }
+.cg-card h4 { margin: 0 0 .3rem 0; padding: 0; font-size: .98rem; display: flex; align-items: center; gap: .5rem; color: var(--ink); }
+.cg-card p { margin: 0; font-size: .88rem; color: #3d4a58; line-height: 1.5; }
+.cg-badge { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-flex; align-items: center;
   justify-content: center; font-size: .8rem; font-weight: 700; color: #fff; flex: none; }
-.cg-badge.ok { background: #1a7f4b; } .cg-badge.na { background: #8a97a6; } .cg-badge.bad { background: #c53030; }
-.cg-src { font-size: .78rem; margin-top: .4rem; display: flex; gap: .35rem; flex-wrap: wrap; }
-.cg-src a { color: #1f5f8b; background: #eef4fa; border-radius: 6px; padding: .1rem .45rem; text-decoration: none; }
-.cg-src a.gov { background: #e6f4ec; color: #1a7f4b; font-weight: 600; }
-.cg-sum { background: #f6f8fa; border-left: 4px solid #1f5f8b; padding: .8rem 1rem; border-radius: 8px;
-  font-size: .93rem; margin-bottom: 1rem; color: #1c2733; }
-.cg-sample { background: #fff8e6; border: 1px solid #f0d28a; border-radius: 10px; padding: .5rem .8rem;
-  font-size: .85rem; color: #6b4e00; margin-bottom: .6rem; }
-@media (max-width: 640px) {
-  .cg-how { grid-template-columns: 1fr 1fr; }
-  .cg-verdict { flex-direction: column; align-items: flex-start; }
-  .cg-hero h1 { font-size: 1.5rem; }
+.cg-badge.ok { background: var(--green); } .cg-badge.na { background: #5f6b7a; } .cg-badge.bad { background: var(--red); }
+.cg-src { font-size: .78rem; margin-top: .5rem; display: flex; gap: .35rem; flex-wrap: wrap; }
+.cg-src a { color: var(--blue); background: #eef4fa; border-radius: 6px; padding: .12rem .5rem; text-decoration: none; }
+.cg-src a.gov { background: #e6f4ec; color: var(--green); font-weight: 600; }
+.cg-sum { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--blue); padding: .9rem 1.1rem;
+  border-radius: 12px; font-size: .96rem; margin-bottom: 1rem; color: var(--ink); line-height: 1.55; }
+.cg-sample { background: #fff8e6; border: 1px solid #f0d28a; border-radius: 12px; padding: .6rem .9rem;
+  font-size: .86rem; color: #5c4100; margin: 1rem 0 0 0; }
+.cg-footer { margin-top: 3rem; padding: 1.4rem 0 0 0; border-top: 1px solid var(--line); color: var(--muted);
+  font-size: .82rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .cg-hero { padding: 1.6rem 1.2rem 4rem 1.2rem; } .cg-hero h1 { font-size: 1.8rem; }
+  .cg-trust, .cg-how { grid-template-columns: 1fr 1fr; } .cg-legend { grid-template-columns: 1fr; }
+  .cg-verdict { flex-direction: column; align-items: flex-start; } .cg-nav nav { display: none; }
 }
 </style>
 """
@@ -364,68 +401,73 @@ def load_query_params():
         st.session_state.qp_loaded = True
 
 
-st.set_page_config(page_title="ClinicGuard · Is this clinic safe?", page_icon="🛡️", layout="centered")
+def new_check():
+    for k in ("result", "query", "chat"):
+        st.session_state.pop(k, None)
+    st.query_params.clear()
+
+
+def default_provider() -> str:
+    """The open model when its key is set, else the baseline. End users never choose a model."""
+    return next((p for p in config.PROVIDERS if not config.provider(p).missing()), config.PROVIDERS[-1])
+
+
+st.set_page_config(page_title="ClinicGuard · Check a clinic before you book", page_icon="🛡️", layout="wide",
+                   initial_sidebar_state="collapsed")
 st.markdown(CSS, unsafe_allow_html=True)
 load_query_params()
-st.markdown(
-    "<div class='cg-hero'><h1>🛡️ Is this clinic safe?</h1><p>ClinicGuard checks a clinic or surgeon abroad "
-    "against government registries, accreditation, malpractice news and patient complaints, and shows you "
-    "the source for every claim.</p><div class='cg-props'><span class='cg-prop'>🏛 Government registry</span>"
-    "<span class='cg-prop'>🔗 Every claim sourced</span><span class='cg-prop'>⚖️ Fixed, explainable score</span>"
-    "<span class='cg-prop'>🤝 No clinic commissions</span></div></div>", unsafe_allow_html=True)
+admin = st.query_params.get("admin") == "1"
+samples = get_samples()
+n_reg, reg_date = registry_status()
+has_result = "result" in st.session_state
 
-with st.sidebar:
-    st.markdown("**Settings**")
-    provider = st.radio("Model", config.PROVIDERS,
-                        format_func=lambda p: f"{p}: {config.provider(p).model or 'not set'}")
-    fresh = st.checkbox("Fresh check (ignore saved evidence)",
-                        help="Saved findings are reused until they expire (3 to 90 days depending on the check).")
-    n_reg, reg_date = registry_status()
-    st.markdown("**Data sources**")
-    if n_reg:
-        st.caption(f"🏛 Turkish Ministry registry: {n_reg:,} facilities, refreshed {reg_date}")
-    else:
-        st.caption("🏛 Ministry registry not downloaded. Run `python -m clinicguard.registries refresh`.")
-    if recent := get_store().recent_reports(limit=6):
-        st.markdown("**Recent checks** (instant from saved evidence)")
-        for r in recent:
-            dot = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(r["risk"].get("light"), "⚪")
-            label = f"{dot} {r['target']} · {r['procedure']}"
-            st.button(label, on_click=reopen, args=(r["target"], r["procedure"]),
-                      key=f"recent-{r['target']}-{r['procedure']}", use_container_width=True)
-    if samples := get_samples():
-        st.markdown("**Sample reports** (no API key needed)")
-        for s in samples:
-            q = s.get("query", {})
-            st.button(f"{q.get('name', s['id'])} · {q.get('procedure', '')}", on_click=show_sample, args=(s,),
-                      key=f"sample-{s['id']}", use_container_width=True)
+st.markdown("<div class='cg-nav'><div class='cg-logo'>🛡️ Clinic<span>Guard</span></div><nav>"
+            "<a href='#how-it-works'>How it works</a><a href='#what-the-colours-mean'>What the colours mean</a>"
+            "<a href='#methodology'>Methodology</a></nav></div>", unsafe_allow_html=True)
+if has_result:
+    st.markdown("<div class='cg-hero compact'><div class='eyebrow'>Independent pre-booking check</div>"
+                "<h1>Check another clinic or surgeon</h1></div>", unsafe_allow_html=True)
+else:
+    st.markdown(
+        "<div class='cg-hero'><div class='eyebrow'>Independent pre-booking check</div>"
+        "<h1>Is this clinic safe? Know before you book surgery abroad.</h1>"
+        "<p>ClinicGuard checks a clinic or surgeon against government licence registries, international "
+        "accreditation, malpractice news and patient complaints, then links every claim to the page it came "
+        "from.</p></div>", unsafe_allow_html=True)
 
-if "result" not in st.session_state:
-    st.markdown("<div class='cg-how'><div><b>1 · Registry</b><span>Ministry health-tourism licence, checked "
-                "first</span></div><div><b>2 · Research</b><span>Accreditation, news, complaints, price</span>"
-                "</div><div><b>3 · Verify</b><span>Every cited page must really have been read</span></div><div>"
-                "<b>4 · Score</b><span>Fixed rules set the colour, not the AI</span></div></div>",
-                unsafe_allow_html=True)
-    st.markdown("<div class='cg-label'>Try an example</div>", unsafe_allow_html=True)
-    ex = st.columns(len(EXAMPLES))
-    for col, e in zip(ex, EXAMPLES):
-        col.button(f"{e[0]} · {e[3]}", on_click=fill_example, args=e, use_container_width=True, key=f"ex-{e[0]}")
+provider, fresh = default_provider(), False
+if admin:
+    with st.expander("Operator settings", expanded=False):
+        provider = st.radio("Model", config.PROVIDERS, index=config.PROVIDERS.index(provider), horizontal=True,
+                            format_func=lambda p: f"{p}: {config.provider(p).model or 'not set'}")
+        fresh = st.checkbox("Fresh check (ignore saved evidence)")
 
-with st.container(border=True):  # not a form: the country note reacts as soon as the country changes
+with st.container(border=True):
     name = st.text_input("Clinic or surgeon", key="f_name",
                          placeholder="e.g. Acibadem Maslak Hospital, or Op. Dr. Jane Doe")
     c1, c2, c3 = st.columns(3)
     city = c1.text_input("City", key="f_city", placeholder="Istanbul")
     country = c2.selectbox("Country", COUNTRIES, key="f_country", format_func=lambda c: f"{FLAGS[c]} {c}")
     procedure = c3.selectbox("Procedure", PROCEDURES, key="f_procedure")
+    if country in REGISTRY_COUNTRIES:
+        st.markdown(f"<div class='cg-note'>{FLAGS[country]} Government registry connected: the Ministry of Health "
+                    "health-tourism licence is checked first.</div>", unsafe_allow_html=True)
+    elif country != "Other":
+        st.markdown(f"<div class='cg-note'>{FLAGS[country]} No government registry connected for {esc(country)} "
+                    "yet: licences are checked through official websites and other public sources found in "
+                    "search.</div>", unsafe_allow_html=True)
     submitted = st.button("Run safety check", type="primary", use_container_width=True, key="run")
 
-if country in REGISTRY_COUNTRIES:
-    st.caption(f"{FLAGS[country]} Government registry connected: the Ministry of Health health-tourism licence "
-               "is checked first.")
-elif country != "Other":
-    st.caption(f"{FLAGS[country]} No government registry connected for {country} yet: licences are checked "
-               "through official websites and other public sources found in search.")
+if not has_result:
+    st.markdown("<div class='cg-label'>Try an example</div>", unsafe_allow_html=True)
+    ex = st.columns(len(EXAMPLES) + (1 if samples else 0))
+    for col, e in zip(ex, EXAMPLES):
+        col.button(e[0].replace(" Hospital", ""), on_click=fill_example, args=e, use_container_width=True,
+                   key=f"ex-{e[0]}", help=f"{e[0]}, {e[1]} · {e[3]}")
+    if samples:
+        s0 = samples[0]
+        ex[-1].button("📄 See a sample report", on_click=show_sample, args=(s0,), key=f"sample-{s0['id']}",
+                      use_container_width=True, help="A real recorded check. No API key needed.")
 
 autorun = st.session_state.pop("autorun", False)
 if submitted and not name.strip():
@@ -435,15 +477,18 @@ elif submitted or autorun:
               fresh and not autorun)
     st.query_params.from_dict({k: v for k, v in {"clinic": name.strip(), "city": city.strip(),
                                                  "country": country, "procedure": procedure}.items() if v})
+    has_result = "result" in st.session_state
 
 if res := st.session_state.get("result"):
+    st.button("← New check", on_click=new_check, key="new-check")
     if res.error and not res.report:
         head, todo = friendly_error(res.error)
         st.error(f"**{head}** {todo}")
         with st.expander("Technical details"):
             st.code(res.error, language=None)
-        if get_samples():
-            st.info("Meanwhile, open a sample report from the sidebar to see what a result looks like.")
+        if samples:
+            st.info("Meanwhile, open the sample report to see what a result looks like.")
+            st.button("📄 See a sample report", on_click=show_sample, args=(samples[0],), key="sample-after-error")
     else:
         render_report(res, st.session_state.query)
         if not st.session_state.query.get("sample"):
@@ -451,20 +496,61 @@ if res := st.session_state.get("result"):
                        "procedure; while the evidence is fresh it loads instantly and free.")
         st.divider()
         render_advisor(res, st.session_state.query)
+else:
+    reg_stat = (f"<b>{n_reg:,}</b><span>licensed facilities from the Turkish Ministry of Health"
+                f"{', updated ' + reg_date if reg_date else ''}</span>") if n_reg else \
+        "<b>🏛</b><span>Government licence registries checked first where available</span>"
+    st.markdown(
+        f"<div class='cg-trust'><div>{reg_stat}</div><div><b>100%</b><span>of cited sources must be pages the "
+        "agent actually read; others are removed</span></div><div><b>Fixed rules</b><span>set the colour, not "
+        "the AI, so every score is explainable</span></div><div><b>Independent</b><span>No clinic commissions, "
+        "no paid placements</span></div></div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='cg-section' id='how-it-works'><h3>How it works</h3><p>Four steps, usually under three "
+        "minutes. A clinic checked recently opens instantly.</p></div><div class='cg-how'>"
+        "<div><i>🏛</i><b>1. Licence</b><span>The government registry is checked first (Turkey today).</span></div>"
+        "<div><i>🔎</i><b>2. Research</b><span>Accreditation, surgeon credentials, malpractice news, complaints "
+        "and price.</span></div><div><i>🔗</i><b>3. Verify</b><span>Every claim must cite a page that was really "
+        "read. Unsupported claims are dropped.</span></div><div><i>⚖️</i><b>4. Score</b><span>Fixed rules turn the "
+        "evidence into green, yellow or red.</span></div></div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='cg-section' id='what-the-colours-mean'><h3>What the colours mean</h3><p>Missing evidence is "
+        "not proof of wrongdoing; it is a question to ask the clinic.</p></div><div class='cg-legend'>"
+        f"<div style='background:{LIGHTS['green'][2]}'><b>🟢 Low risk</b><span>Licence and surgeon verified, no "
+        "serious concerns found.</span></div>"
+        f"<div style='background:{LIGHTS['yellow'][2]}'><b>🟡 Ask before booking</b><span>Key evidence missing or "
+        "minor concerns. Ask the clinic the suggested questions.</span></div>"
+        f"<div style='background:{LIGHTS['red'][2]}'><b>🔴 Serious concerns</b><span>A serious, sourced concern or "
+        "too little evidence to trust. Review the sources.</span></div></div>", unsafe_allow_html=True)
+    if recent := get_store().recent_reports(limit=6):
+        st.markdown("<div class='cg-section'><h3>Recently checked</h3><p>Open instantly from saved evidence.</p>"
+                    "</div>", unsafe_allow_html=True)
+        cols = st.columns(3)
+        for i, r in enumerate(recent):
+            dot = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(r["risk"].get("light"), "⚪")
+            cols[i % 3].button(f"{dot} {r['target']} · {r['procedure']} · {r['risk'].get('points', '?')}/100",
+                               on_click=reopen, args=(r["target"], r["procedure"]),
+                               key=f"recent-{r['target']}-{r['procedure']}", use_container_width=True)
+    with st.expander("Compare two clinics you have checked"):
+        a, b = st.columns(2)
+        first, second = a.text_input("Clinic A"), b.text_input("Clinic B")
+        if st.button("Compare", disabled=not (first and second)):
+            cmp = compare([first, second], procedure, get_store())
 
-with st.expander("Compare two clinics (saved evidence only)"):
-    a, b = st.columns(2)
-    first, second = a.text_input("Clinic A"), b.text_input("Clinic B")
-    if st.button("Compare", disabled=not (first and second)):
-        cmp = compare([first, second], procedure, get_store())
+            def verdict(t):
+                v = cmp["scores"][t]
+                return "no saved evidence" if v is None else f"{v['light']} {v['points']}/100"
 
-        def verdict(t):
-            s = cmp["scores"][t]
-            return "no saved evidence" if s is None else f"{s['light']} {s['points']}/100"
+            st.markdown(f"| Check | {first} | {second} |\n|---|---|---|\n"
+                        + "".join(f"| {CHECK_LABELS.get(c, c)} | {cmp['rows'][first][c]} | "
+                                  f"{cmp['rows'][second][c]} |\n" for c in cmp["checks"])
+                        + f"| **Verdict** | {verdict(first)} | {verdict(second)} |")
+    st.markdown(
+        "<div class='cg-section' id='methodology'><h3>Methodology</h3><p>An AI agent plans the research and "
+        "reads public sources; code rejects any citation it did not actually retrieve; a fixed scoring rule sets "
+        "the colour. Findings are reused for 3 to 90 days depending on the check, then researched again. "
+        "Accreditation bodies that block automated access (such as JCI) are checked through cited pages "
+        "instead.</p></div>", unsafe_allow_html=True)
 
-        st.markdown(f"| Check | {first} | {second} |\n|---|---|---|\n"
-                    + "".join(f"| {CHECK_LABELS.get(c, c)} | {cmp['rows'][first][c]} | {cmp['rows'][second][c]} |\n"
-                              for c in cmp["checks"])
-                    + f"| **Verdict** | {verdict(first)} | {verdict(second)} |")
-
-st.caption("ClinicGuard summarises public sources. It is not medical advice.")
+st.markdown("<div class='cg-footer'><span>🛡️ ClinicGuard · independent, no clinic commissions</span>"
+            "<span>Summarises public sources. Not medical advice.</span></div>", unsafe_allow_html=True)
