@@ -26,9 +26,32 @@ Official lists are downloaded in bulk and looked up locally, without an LLM call
 - JCI is not downloaded: its site returns HTTP 403 to automated requests, so accreditation stays a web-search check.
 - A list that fails to download or parses too short keeps its previous rows.
 
+## Demo script (3 minutes)
+Before: `python -m clinicguard.registries refresh` once, and an empty or fresh `data/clinicguard.db`.
+
+1. **First check.** Enter `Acibadem Maslak Hospital`, city `Istanbul`, country `Turkey`, procedure
+   `Rhinoplasty`, then *Run safety check*. The step chips move from saved evidence to search, reading,
+   citation checking and scoring. *Ministry licence* is already verified from the government registry before
+   the model starts. Point at the cost and time: about $1.9 and 2-3 minutes on gpt-5.5.
+2. **Read the report.** Show the colour card (yellow 65), the check cards with their sources and the
+   *Why this score* tab: each deducted point and the rule behind it. The model reports evidence; fixed code
+   sets the colour.
+3. **Same clinic again.** Run the identical check. Every chip completes at once: **0 tokens, $0, about
+   0 seconds**, same verdict, because each finding is reused until its TTL expires (3 to 90 days).
+4. **Ask the advisor.** For example *"Why is this yellow and what should I ask about the surgeon?"* The answer
+   uses only this report and clinics already checked, and it cites their sources. No new search.
+5. **Download and compare.** Show *Download report (.md)*. Then check a second clinic and use *Compare two
+   clinics*, which reads saved evidence only.
+6. **Honesty points.** If a clinic is not in the registry, the result is *no evidence found*, not
+   wrongdoing. JCI blocks automated access, so accreditation stays a web search with a cited page. This is
+   not medical advice.
+
 ## How it works
 - `clinicguard/agent.py`: tool-calling loop; the model chooses the checks, code enforces that every cited URL was really retrieved
 - `clinicguard/scoring.py`: deterministic risk score from the evidence
+- `clinicguard/store.py`: evidence store; findings reused until their TTL expires
+- `clinicguard/registries.py`: Ministry of Health registry, checked before the model
+- `clinicguard/advisor.py`: score explanation, comparison, report export and the advisor chat
 - `clinicguard/tavily_client.py`: Tavily search/extract (keyless fallback without a key)
 - `bench/run_bench.py`: accuracy, grounding, cost and latency per model
 
