@@ -111,6 +111,40 @@ def get_samples() -> list[dict]:
     return load_samples()
 
 
+@st.cache_data(ttl=600)
+def registry_status() -> tuple[int, str]:
+    """(facilities, last refresh date) of the local Ministry registry; (0, '') if never downloaded."""
+    import sqlite3
+    from datetime import datetime
+    from pathlib import Path
+
+    from clinicguard import registries
+    if not Path(registries.DB_PATH).exists():
+        return 0, ""
+    try:
+        with sqlite3.connect(registries.DB_PATH) as c:
+            n, ts = c.execute("SELECT COUNT(*), MAX(fetched_at) FROM registry_entry").fetchone()
+    except sqlite3.Error:
+        return 0, ""
+    return n or 0, datetime.fromtimestamp(ts).strftime("%d %b %Y") if ts else ""
+
+
+def friendly_error(err: str) -> tuple[str, str]:
+    """Map raw API errors to a short headline and what to do next."""
+    e = err.lower()
+    if "missing settings" in e:
+        return "API keys are missing.", "Add them to `.env` (see `.env.example`), or open a sample report."
+    if "ratelimit" in e or "429" in e or "rate limit" in e:
+        return "The model provider is rate limiting us.", "Wait a minute and try again, or switch model."
+    if "authentication" in e or "401" in e or "invalid api key" in e:
+        return "The API key was rejected.", "Check the key in `.env` for the selected model."
+    if "timeout" in e or "connect" in e:
+        return "A network request timed out.", "Check the connection and try again."
+    if "no report after" in e:
+        return "The investigation ran out of steps.", "Try again, or add the city to narrow the search."
+    return "The check could not finish.", "Try again. Details are below."
+
+
 def steps_html(state: dict) -> str:
     chips = []
     for key, label in STEPS:
@@ -255,8 +289,17 @@ def ask(q: str):
 
 
 def render_advisor(result, query: dict):
-    st.markdown("#### Ask the advisor")
+    head, clear = st.columns([5, 1])
+    head.markdown("#### Ask the advisor")
+    if st.session_state.chat and clear.button("Clear", key="clear-chat"):
+        st.session_state.chat = []
+        st.rerun()
     st.caption("Answers come only from this report and clinics already checked. No new research, not medical advice.")
+    missing = config.provider(query["provider"]).missing()
+    if missing:
+        st.info(f"The advisor needs a model key ({', '.join(missing)} in `.env`). The report above is complete "
+                "without it.")
+        return
     for m in st.session_state.chat:
         st.chat_message(m["role"]).markdown(m["content"])
     suggest = getattr(advisor, "suggest_questions", None)
@@ -298,6 +341,12 @@ with st.sidebar:
                         format_func=lambda p: f"{p}: {config.provider(p).model or 'not set'}")
     fresh = st.checkbox("Fresh check (ignore saved evidence)",
                         help="Saved findings are reused until they expire (3 to 90 days depending on the check).")
+    n_reg, reg_date = registry_status()
+    st.markdown("**Data sources**")
+    if n_reg:
+        st.caption(f"🏛 Turkish Ministry registry: {n_reg:,} facilities, refreshed {reg_date}")
+    else:
+        st.caption("🏛 Ministry registry not downloaded. Run `python -m clinicguard.registries refresh`.")
     if samples := get_samples():
         st.markdown("**Sample reports** (no API key needed)")
         for s in samples:
@@ -332,10 +381,12 @@ elif submitted:
 
 if res := st.session_state.get("result"):
     if res.error and not res.report:
-        missing = "Missing settings" in res.error
-        st.error(("This needs API keys in `.env`. " if missing else "The check could not finish. ") + res.error)
-        if missing and get_samples():
-            st.info("No keys? Open a sample report from the sidebar to see what a result looks like.")
+        head, todo = friendly_error(res.error)
+        st.error(f"**{head}** {todo}")
+        with st.expander("Technical details"):
+            st.code(res.error, language=None)
+        if get_samples():
+            st.info("Meanwhile, open a sample report from the sidebar to see what a result looks like.")
     else:
         render_report(res, st.session_state.query)
         st.divider()
