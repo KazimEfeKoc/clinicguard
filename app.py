@@ -10,6 +10,7 @@ from clinicguard import advisor, agent, config
 from clinicguard.advisor import CHECK_LABELS, answer, compare, explain_score, report_markdown
 from clinicguard import samples as samples_mod
 from clinicguard.samples import as_result, load_samples
+from clinicguard.i18n import LANGS, translate
 from clinicguard.store import Store
 
 try:  # Efe's HTML export (E2); the UI works without it
@@ -73,7 +74,9 @@ section[data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid
 .cg-hero.compact { padding: 1.2rem 1.6rem 3.4rem 1.6rem; }
 .cg-hero.compact h1 { font-size: 1.5rem; margin: .2rem 0; }
 div[data-testid="stVerticalBlockBorderWrapper"]:has(input[aria-label="Clinic or surgeon"]),
-div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(input[aria-label="Clinic or surgeon"]) {
+div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(input[aria-label="Clinic or surgeon"]),
+div[data-testid="stVerticalBlockBorderWrapper"]:has(input[aria-label="Klinik veya cerrah"]),
+div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(input[aria-label="Klinik veya cerrah"]) {
   background: #fff; border-radius: 18px !important; border: 1px solid var(--line) !important;
   box-shadow: 0 18px 40px rgba(11,37,64,.14); margin-top: -3.2rem; padding: .4rem .6rem; position: relative; z-index: 2; }
 .stButton button[kind="primary"] { background: var(--navy); border: 0; border-radius: 12px; font-weight: 600;
@@ -141,6 +144,11 @@ div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(inpu
 """
 
 
+def t(text: str, **values) -> str:
+    """UI string in the chosen language (English is the key; see clinicguard/i18n.py)."""
+    return translate(text, st.session_state.get("lang", "en"), **values)
+
+
 def esc(s) -> str:
     return html.escape(str(s or ""))
 
@@ -161,7 +169,7 @@ def is_practice_note(f: dict) -> bool:
 
 
 def check_label(f: dict) -> str:
-    return "Practice authorisation" if is_practice_note(f) else CHECK_LABELS.get(f.get("check"), f.get("check"))
+    return t("Practice authorisation") if is_practice_note(f) else t(CHECK_LABELS.get(f.get("check"), f.get("check")))
 
 
 @st.cache_resource
@@ -204,16 +212,16 @@ def friendly_error(err: str) -> tuple[str, str]:
     """Map raw API errors to a short headline and what to do next."""
     e = err.lower()
     if "missing settings" in e:
-        return "API keys are missing.", "Add them to `.env` (see `.env.example`), or open a sample report."
+        return t("API keys are missing."), t("Add them to `.env` (see `.env.example`), or open a sample report.")
     if "ratelimit" in e or "429" in e or "rate limit" in e:
-        return "The model provider is rate limiting us.", "Wait a minute and try again, or switch model."
+        return t("The model provider is rate limiting us."), t("Wait a minute and try again, or switch model.")
     if "authentication" in e or "401" in e or "invalid api key" in e:
-        return "The API key was rejected.", "Check the key in `.env` for the selected model."
+        return t("The API key was rejected."), t("Check the key in `.env` for the selected model.")
     if "timeout" in e or "connect" in e:
-        return "A network request timed out.", "Check the connection and try again."
+        return t("A network request timed out."), t("Check the connection and try again.")
     if "no report after" in e:
-        return "The investigation ran out of steps.", "Try again, or add the city to narrow the search."
-    return "The check could not finish.", "Try again. Details are below."
+        return t("The investigation ran out of steps."), t("Try again, or add the city to narrow the search.")
+    return t("The check could not finish."), t("Try again. Details are below.")
 
 
 def steps_html(state: dict) -> str:
@@ -223,8 +231,8 @@ def steps_html(state: dict) -> str:
             continue
         cls = "done" if key in state["done"] else "active" if key == state["active"] else ""
         mark = "✓ " if cls == "done" else "… " if cls == "active" else ""
-        chips.append(f"<span class='cg-step {cls}'>{mark}{label}</span>")
-    counts = f"{state['searches']} searches · {state['reads']} pages read"
+        chips.append(f"<span class='cg-step {cls}'>{mark}{esc(t(label))}</span>")
+    counts = t("{n} searches · {m} pages read", n=state["searches"], m=state["reads"])
     if state["cached"]:
         counts += f" · {state['cached']}"
     return f"<div class='cg-steps'>{''.join(chips)}</div><div class='cg-count'>{counts}</div>"
@@ -238,7 +246,7 @@ def run_check(name: str, city: str, country: str, procedure: str, provider: str,
 
     def on_event(msg: str):
         if msg.startswith("Reusing"):
-            state["cached"] = "reused " + msg.split(":", 1)[1].strip()
+            state["cached"] = t("reused") + " " + msg.split(":", 1)[1].strip()
         elif "registry" in msg.lower():
             state["registry"] = True
             state["done"].update({"cache", "registry"})
@@ -286,39 +294,44 @@ def sources_html(urls: list[str]) -> str:
 def render_report(result, query: dict):
     report, risk = result.report, result.risk
     title, text, colour = LIGHTS[risk["light"]]
+    title, text = t(title), t(text)
     findings = report.get("findings", [])
     all_urls = list(dict.fromkeys(u for f in findings for u in f.get("source_urls") or []))
-    tags = [f"{sum(f.get('status') == 'verified' for f in findings)} verified",
-            f"{len(all_urls)} sources read"]
+    tags = [t("{n} verified", n=sum(f.get("status") == "verified" for f in findings)),
+            t("{n} sources read", n=len(all_urls))]
     if any(is_gov(u) for u in all_urls):
-        tags.append("🏛 government registry")
+        tags.append(t("🏛 government registry"))
     if any(is_practice_note(f) for f in findings):
-        tags.append("🏛 practice authorised")
+        tags.append(t("🏛 practice authorised"))
     if result.cached_checks:
-        tags.append(f"{len(result.cached_checks)} reused")
+        tags.append(t("{n} reused", n=len(result.cached_checks)))
     where = f"{esc(query['location'])} · " if query["location"] else ""
     if query.get("sample"):
-        st.markdown(f"<div class='cg-sample'>Sample report recorded {esc(query['sample'])} with "
-                    f"{esc(result.model)}. Run your own check above for fresh results.</div>",
+        st.markdown("<div class='cg-sample'>" + esc(t("Sample report recorded {date} with {model}. Run your own "
+                    "check above for fresh results.", date=query["sample"], model=result.model)) + "</div>",
                     unsafe_allow_html=True)
     st.markdown(
         f"<div class='cg-verdict' style='background:{colour}'>{ring(risk['points'], colour)}<div>"
         f"<h2>{esc(title)} · {esc(report.get('clinic_name') or query['name'])}</h2>"
-        f"<p>{where}{esc(query['procedure'])} · {esc(text)}</p>"
+        f"<p>{where}{esc(t(query['procedure']))} · {esc(text)}</p>"
         f"<div class='cg-tags'>{''.join(f'<span class=cg-tag>{esc(t)}</span>' for t in tags)}</div></div></div>",
         unsafe_allow_html=True)
     if report.get("summary"):
         st.markdown(f"<div class='cg-sum'>{esc(report['summary'])}</div>", unsafe_allow_html=True)
+    if st.session_state.get("lang", "en") != "en":
+        st.caption(t("Report text comes from the sources and is shown in English."))
 
     tab_checks, tab_why, tab_ask, tab_src, tab_book = st.tabs(
-        ["Checks", "Why this score", "Questions for the clinic", f"Sources ({len(all_urls)})", "Before you book"])
+        [t("Checks"), t("Why this score"), t("Questions for the clinic"), t("Sources ({n})", n=len(all_urls)),
+         t("Before you book")])
     with tab_checks:
         order = {"concern": 0, "not_found": 1, "verified": 2}
         cols = st.columns(2)
         for i, f in enumerate(sorted(findings, key=lambda f: order.get(f.get("status"), 3))):
             icon, label, cls = STATUS.get(f.get("status"), ("·", f.get("status"), "na"))
+            label = t(label)
             if f.get("status") == "concern" and f.get("severity"):
-                label += f" ({f['severity']})"
+                label += f" ({t(f['severity'])})"
             cols[i % 2].markdown(
                 f"<div class='cg-card'><h4><span class='cg-badge {cls}'>{icon}</span>"
                 f"{esc(check_label(f))} · <span style='font-weight:500'>"
@@ -326,38 +339,39 @@ def render_report(result, query: dict):
                 f"</div>", unsafe_allow_html=True)
     with tab_why:
         why = explain_score(report)
-        st.caption("Start at 100. Below 75 is yellow; below 45 or any high concern is red. "
-                   "The model reports evidence; this fixed rule, not the model, sets the colour.")
+        st.caption(t("Start at 100. Below 75 is yellow; below 45 or any high concern is red. "
+                     "The model reports evidence; this fixed rule, not the model, sets the colour."))
         if not why["deductions"]:
-            st.markdown("No points deducted: every core check was verified and no concern was found.")
+            st.markdown(t("No points deducted: every core check was verified and no concern was found."))
         for d in why["deductions"]:
-            st.markdown(f"**−{d['penalty']}** · {CHECK_LABELS.get(d['check'], d['check'])} · {d['status']}"
+            status = t(STATUS[d["status"]][1]) if d["status"] in STATUS else d["status"]
+            st.markdown(f"**−{d['penalty']}** · {t(CHECK_LABELS.get(d['check'], d['check']))} · {status}"
                         + (f" — {d['detail']}" if d.get("detail") else ""))
     with tab_ask:
-        for q in report.get("questions_to_ask") or ["Which surgeon will operate, and what is their "
-                                                     "specialist registration number?"]:
+        for q in report.get("questions_to_ask") or [t("Which surgeon will operate, and what is their "
+                                                       "specialist registration number?")]:
             st.markdown(f"- {q}")
     with tab_src:
         for u in all_urls:
             st.markdown(f"- {'🏛 ' if is_gov(u) else ''}[{domain(u)}]({u})")
     with tab_book:
-        st.caption("General checklist for any procedure abroad. Not medical advice.")
+        st.caption(t("General checklist for any procedure abroad. Not medical advice."))
         for i, item in enumerate(CHECKLIST):
-            st.checkbox(item, key=f"book-{i}")
+            st.checkbox(t(item), key=f"book-{i}")
 
     c = st.columns([1, 1, 1, 1])
-    c[0].metric("Time", f"{result.latency_s:.0f}s")
-    c[1].metric("Cost", f"${result.cost_usd:.3f}")
-    c[2].metric("Tokens", f"{(result.prompt_tokens + result.completion_tokens) / 1000:.0f}k")
-    c[3].metric("Cited & read", "n/a" if result.grounded_ratio is None else f"{result.grounded_ratio:.0%}")
+    c[0].metric(t("Time"), f"{result.latency_s:.0f}s")
+    c[1].metric(t("Cost"), f"${result.cost_usd:.3f}")
+    c[2].metric(t("Tokens"), f"{(result.prompt_tokens + result.completion_tokens) / 1000:.0f}k")
+    c[3].metric(t("Cited & read"), "n/a" if result.grounded_ratio is None else f"{result.grounded_ratio:.0%}")
     slug = query["name"][:40].replace(" ", "-") or "report"
     d1, d2 = st.columns(2)
-    d1.download_button("⬇ Report (Markdown)", report_markdown(report, risk, query["location"]),
+    d1.download_button(t("⬇ Report (Markdown)"), report_markdown(report, risk, query["location"]),
                        file_name=f"clinicguard-{slug}.md", use_container_width=True)
     if export is not None and hasattr(export, "report_html"):
-        d2.download_button("⬇ Report (HTML, printable)", export.report_html(report, risk, query["location"]),
+        d2.download_button(t("⬇ Report (HTML, printable)"), export.report_html(report, risk, query["location"]),
                            file_name=f"clinicguard-{slug}.html", mime="text/html", use_container_width=True)
-    with st.expander("Investigation log"):
+    with st.expander(t("Investigation log")):
         st.code("\n".join(result.events) or "(no events)", language=None)
 
 
@@ -367,34 +381,35 @@ def ask(q: str):
 
 def render_advisor(result, query: dict):
     head, clear = st.columns([5, 1])
-    head.markdown("#### Ask the advisor")
-    if st.session_state.chat and clear.button("Clear", key="clear-chat"):
+    head.markdown("#### " + t("Ask the advisor"))
+    if st.session_state.chat and clear.button(t("Clear"), key="clear-chat"):
         st.session_state.chat = []
         st.rerun()
-    st.caption("Answers come only from this report and clinics already checked. No new research, not medical advice.")
+    st.caption(t("Answers come only from this report and clinics already checked. No new research, not medical "
+                 "advice."))
     missing = config.provider(query["provider"]).missing()
     if missing:
-        st.info(f"The advisor needs a model key ({', '.join(missing)} in `.env`). The report above is complete "
-                "without it.")
+        st.info(t("The advisor needs a model key ({missing} in `.env`). The report above is complete without it.",
+                  missing=", ".join(missing)))
         return
     for m in st.session_state.chat:
         st.chat_message(m["role"]).markdown(m["content"])
     suggest = getattr(advisor, "suggest_questions", None)
     ideas = (suggest(result.report, result.risk) if suggest else None) or [
-        f"Why is this {result.risk['light']}?", "What should I ask about the surgeon?", "Is there a safer option?"]
+        f"Why is this {result.risk['light']}?", t("What should I ask about the surgeon?"), t("Is there a safer option?")]
     cols = st.columns(len(ideas[:3]))
     for col, idea in zip(cols, ideas[:3]):
         col.button(idea, on_click=ask, args=(idea,), use_container_width=True, key=f"idea-{idea}")
-    q = st.chat_input("Ask a follow-up question") or st.session_state.pop("pending_q", None)
+    q = st.chat_input(t("Ask a follow-up question")) or st.session_state.pop("pending_q", None)
     if q:
         st.chat_message("user").markdown(q)
         others = [o for o in get_store().recent_reports(query["procedure"])
                   if o["report"].get("clinic_name") != result.report.get("clinic_name")]
-        with st.spinner("Thinking…"):
+        with st.spinner(t("Thinking…")):
             try:
                 reply = answer(q, result.report, result.risk, st.session_state.chat, query["provider"], others)
             except Exception as e:  # keep the report on screen even if the model call fails
-                reply = f"The advisor is unavailable right now ({type(e).__name__})."
+                reply = t("The advisor is unavailable right now ({err}).", err=type(e).__name__)
         st.chat_message("assistant").markdown(reply)
         st.session_state.chat += [{"role": "user", "content": q}, {"role": "assistant", "content": reply}]
 
@@ -434,141 +449,151 @@ st.set_page_config(page_title="ClinicGuard · Check a clinic before you book", p
                    initial_sidebar_state="collapsed")
 st.markdown(CSS, unsafe_allow_html=True)
 load_query_params()
+if st.query_params.get("lang") in LANGS and "lang" not in st.session_state:
+    st.session_state.lang = st.query_params.get("lang")
 admin = st.query_params.get("admin") == "1"
 samples = get_samples()
 n_reg, reg_date = registry_status()
 has_result = "result" in st.session_state
 
-st.markdown("<div class='cg-nav'><div class='cg-logo'>🛡️ Clinic<span>Guard</span></div><nav>"
-            "<a href='#how-it-works'>How it works</a><a href='#what-the-colours-mean'>What the colours mean</a>"
-            "<a href='#methodology'>Methodology</a></nav></div>", unsafe_allow_html=True)
+nav, lang_col = st.columns([6, 1], vertical_alignment="center")
+nav.markdown("<div class='cg-nav'><div class='cg-logo'>🛡️ Clinic<span>Guard</span></div><nav>"
+             f"<a href='#how-it-works'>{t('How it works')}</a><a href='#what-the-colours-mean'>"
+             f"{t('What the colours mean')}</a><a href='#methodology'>{t('Methodology')}</a></nav></div>",
+             unsafe_allow_html=True)
+lang_col.selectbox("Language / Dil", list(LANGS), format_func=LANGS.get, key="lang", label_visibility="collapsed")
 if has_result:
-    st.markdown("<div class='cg-hero compact'><div class='eyebrow'>Independent pre-booking check</div>"
-                "<h1>Check another clinic or surgeon</h1></div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='cg-hero compact'><div class='eyebrow'>{t('Independent pre-booking check')}</div>"
+                f"<h1>{t('Check another clinic or surgeon')}</h1></div>", unsafe_allow_html=True)
 else:
     st.markdown(
-        "<div class='cg-hero'><div class='eyebrow'>Independent pre-booking check</div>"
-        "<h1>Is this clinic safe? Know before you book surgery abroad.</h1>"
-        "<p>ClinicGuard checks a clinic or surgeon against government licence registries, international "
-        "accreditation, malpractice news and patient complaints, then links every claim to the page it came "
-        "from.</p></div>", unsafe_allow_html=True)
+        f"<div class='cg-hero'><div class='eyebrow'>{t('Independent pre-booking check')}</div>"
+        f"<h1>{t('Is this clinic safe? Know before you book surgery abroad.')}</h1>"
+        "<p>" + t("ClinicGuard checks a clinic or surgeon against government licence registries, international "
+                  "accreditation, malpractice news and patient complaints, then links every claim to the page it "
+                  "came from.") + "</p></div>", unsafe_allow_html=True)
 
 provider, fresh = default_provider(), False
 if admin:
-    with st.expander("Operator settings", expanded=False):
-        provider = st.radio("Model", config.PROVIDERS, index=config.PROVIDERS.index(provider), horizontal=True,
+    with st.expander(t("Operator settings"), expanded=False):
+        provider = st.radio(t("Model"), config.PROVIDERS, index=config.PROVIDERS.index(provider), horizontal=True,
                             format_func=lambda p: f"{p}: {config.provider(p).model or 'not set'}")
-        fresh = st.checkbox("Fresh check (ignore saved evidence)")
+        fresh = st.checkbox(t("Fresh check (ignore saved evidence)"))
 
 with st.container(border=True):
-    name = st.text_input("Clinic or surgeon", key="f_name",
-                         placeholder="e.g. Acibadem Maslak Hospital, or Op. Dr. Jane Doe")
+    name = st.text_input(t("Clinic or surgeon"), key="f_name",
+                         placeholder=t("e.g. Acibadem Maslak Hospital, or Op. Dr. Jane Doe"))
     c1, c2, c3 = st.columns(3)
-    city = c1.text_input("City", key="f_city", placeholder="Istanbul")
-    country = c2.selectbox("Country", COUNTRIES, key="f_country", format_func=lambda c: f"{FLAGS[c]} {c}")
-    procedure = c3.selectbox("Procedure", PROCEDURES, key="f_procedure")
+    city = c1.text_input(t("City"), key="f_city", placeholder="Istanbul")
+    country = c2.selectbox(t("Country"), COUNTRIES, key="f_country", format_func=lambda c: f"{FLAGS[c]} {t(c)}")
+    procedure = c3.selectbox(t("Procedure"), PROCEDURES, key="f_procedure", format_func=t)
     if country in REGISTRY_COUNTRIES:
-        st.markdown(f"<div class='cg-note'>{FLAGS[country]} Government registry connected: the Ministry of Health "
-                    "health-tourism licence is checked first.</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='cg-note'>{FLAGS[country]} " + t("Government registry connected: the Ministry of "
+                    "Health health-tourism licence is checked first.") + "</div>", unsafe_allow_html=True)
     elif country != "Other":
-        st.markdown(f"<div class='cg-note'>{FLAGS[country]} No government registry connected for {esc(country)} "
-                    "yet: licences are checked through official websites and other public sources found in "
-                    "search.</div>", unsafe_allow_html=True)
-    submitted = st.button("Run safety check", type="primary", use_container_width=True, key="run")
+        st.markdown(f"<div class='cg-note'>{FLAGS[country]} " + t("No government registry connected for {country} "
+                    "yet: licences are checked through official websites and other public sources found in search.",
+                    country=esc(t(country))) + "</div>", unsafe_allow_html=True)
+    submitted = st.button(t("Run safety check"), type="primary", use_container_width=True, key="run")
 
 if not has_result:
-    st.markdown("<div class='cg-label'>Try an example</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='cg-label'>{t('Try an example')}</div>", unsafe_allow_html=True)
     ex = st.columns(len(EXAMPLES) + (1 if samples else 0))
     for col, e in zip(ex, EXAMPLES):
         col.button(e[0].replace(" Hospital", ""), on_click=fill_example, args=e, use_container_width=True,
                    key=f"ex-{e[0]}", help=f"{e[0]}, {e[1]} · {e[3]}")
     if samples:
         s0 = samples[0]
-        ex[-1].button("📄 See a sample report", on_click=show_sample, args=(s0,), key=f"sample-{s0['id']}",
-                      use_container_width=True, help="A real recorded check. No API key needed.")
+        ex[-1].button(t("📄 See a sample report"), on_click=show_sample, args=(s0,), key=f"sample-{s0['id']}",
+                      use_container_width=True, help=t("A real recorded check. No API key needed."))
 
 autorun = st.session_state.pop("autorun", False)
 if submitted and not name.strip():
-    st.warning("Enter a clinic or surgeon name first.")
+    st.warning(t("Enter a clinic or surgeon name first."))
 elif submitted or autorun:
     run_check(name.strip(), city.strip(), "" if country == "Other" else country, procedure, provider,
               fresh and not autorun)
     st.query_params.from_dict({k: v for k, v in {"clinic": name.strip(), "city": city.strip(),
-                                                 "country": country, "procedure": procedure}.items() if v})
+                                                 "country": country, "procedure": procedure,
+                                                 "lang": st.session_state.get("lang", "en")}.items() if v})
     has_result = "result" in st.session_state
 
 if res := st.session_state.get("result"):
-    st.button("← New check", on_click=new_check, key="new-check")
+    st.button(t("← New check"), on_click=new_check, key="new-check")
     if res.error and not res.report:
         head, todo = friendly_error(res.error)
         st.error(f"**{head}** {todo}")
-        with st.expander("Technical details"):
+        with st.expander(t("Technical details")):
             st.code(res.error, language=None)
         if samples:
-            st.info("Meanwhile, open the sample report to see what a result looks like.")
-            st.button("📄 See a sample report", on_click=show_sample, args=(samples[0],), key="sample-after-error")
+            st.info(t("Meanwhile, open the sample report to see what a result looks like."))
+            st.button(t("📄 See a sample report"), on_click=show_sample, args=(samples[0],), key="sample-after-error")
     else:
         render_report(res, st.session_state.query)
         if not st.session_state.query.get("sample"):
-            st.caption("🔗 Share this check: the link in your address bar opens it with the same clinic and "
-                       "procedure; while the evidence is fresh it loads instantly and free.")
+            st.caption(t("🔗 Share this check: the link in your address bar opens it with the same clinic and "
+                         "procedure; while the evidence is fresh it loads instantly and free."))
         st.divider()
         render_advisor(res, st.session_state.query)
 else:
-    reg_stat = (f"<b>{n_reg:,}</b><span>licensed facilities from the Turkish Ministry of Health"
-                f"{', updated ' + reg_date if reg_date else ''}</span>") if n_reg else \
-        "<b>🏛</b><span>Government licence registries checked first where available</span>"
+    reg_stat = t("<b>{n}</b><span>licensed facilities from the Turkish Ministry of Health{updated}</span>",
+                 n=f"{n_reg:,}", updated=t(", updated {date}", date=reg_date) if reg_date else "") if n_reg else \
+        t("<b>🏛</b><span>Government licence registries checked first where available</span>")
     st.markdown(
-        f"<div class='cg-trust'><div>{reg_stat}</div><div><b>100%</b><span>of cited sources must be pages the "
-        "agent actually read; others are removed</span></div><div><b>Fixed rules</b><span>set the colour, not "
-        "the AI, so every score is explainable</span></div><div><b>Independent</b><span>No clinic commissions, "
-        "no paid placements</span></div></div>", unsafe_allow_html=True)
+        f"<div class='cg-trust'><div>{reg_stat}</div><div>"
+        + t("<b>100%</b><span>of cited sources must be pages the agent actually read; others are removed</span>")
+        + "</div><div>" + t("<b>Fixed rules</b><span>set the colour, not the AI, so every score is explainable</span>")
+        + "</div><div>" + t("<b>Independent</b><span>No clinic commissions, no paid placements</span>")
+        + "</div></div>", unsafe_allow_html=True)
     st.markdown(
-        "<div class='cg-section' id='how-it-works'><h3>How it works</h3><p>Four steps, usually under three "
-        "minutes. A clinic checked recently opens instantly.</p></div><div class='cg-how'>"
-        "<div><i>🏛</i><b>1. Licence</b><span>The government registry is checked first (Turkey today).</span></div>"
-        "<div><i>🔎</i><b>2. Research</b><span>Accreditation, surgeon credentials, malpractice news, complaints "
-        "and price.</span></div><div><i>🔗</i><b>3. Verify</b><span>Every claim must cite a page that was really "
-        "read. Unsupported claims are dropped.</span></div><div><i>⚖️</i><b>4. Score</b><span>Fixed rules turn the "
-        "evidence into green, yellow or red.</span></div></div>", unsafe_allow_html=True)
+        f"<div class='cg-section' id='how-it-works'><h3>{t('How it works')}</h3><p>"
+        + t("Four steps, usually under three minutes. A clinic checked recently opens instantly.")
+        + "</p></div><div class='cg-how'>"
+        + "".join(f"<div><i>{i}</i><b>{t(b)}</b><span>{t(sp)}</span></div>" for i, b, sp in [
+            ("🏛", "1. Licence", "The government registry is checked first (Turkey today)."),
+            ("🔎", "2. Research", "Accreditation, surgeon credentials, malpractice news, complaints and price."),
+            ("🔗", "3. Verify", "Every claim must cite a page that was really read. Unsupported claims are dropped."),
+            ("⚖️", "4. Score", "Fixed rules turn the evidence into green, yellow or red.")])
+        + "</div>", unsafe_allow_html=True)
     st.markdown(
-        "<div class='cg-section' id='what-the-colours-mean'><h3>What the colours mean</h3><p>Missing evidence is "
-        "not proof of wrongdoing; it is a question to ask the clinic.</p></div><div class='cg-legend'>"
-        f"<div style='background:{LIGHTS['green'][2]}'><b>🟢 Low risk</b><span>Licence and surgeon verified, no "
-        "serious concerns found.</span></div>"
-        f"<div style='background:{LIGHTS['yellow'][2]}'><b>🟡 Ask before booking</b><span>Key evidence missing or "
-        "minor concerns. Ask the clinic the suggested questions.</span></div>"
-        f"<div style='background:{LIGHTS['red'][2]}'><b>🔴 Serious concerns</b><span>A serious, sourced concern or "
-        "too little evidence to trust. Review the sources.</span></div></div>", unsafe_allow_html=True)
+        f"<div class='cg-section' id='what-the-colours-mean'><h3>{t('What the colours mean')}</h3><p>"
+        + t("Missing evidence is not proof of wrongdoing; it is a question to ask the clinic.")
+        + "</p></div><div class='cg-legend'>"
+        + "".join(f"<div style='background:{LIGHTS[k][2]}'><b>{t(b)}</b><span>{t(sp)}</span></div>" for k, b, sp in [
+            ("green", "🟢 Low risk", "Licence and surgeon verified, no serious concerns found."),
+            ("yellow", "🟡 Ask before booking", "Key evidence missing or minor concerns. Ask the clinic the suggested questions."),
+            ("red", "🔴 Serious concerns", "A serious, sourced concern or too little evidence to trust. Review the sources.")])
+        + "</div>", unsafe_allow_html=True)
     if recent := get_store().recent_reports(limit=6):
-        st.markdown("<div class='cg-section'><h3>Recently checked</h3><p>Open instantly from saved evidence.</p>"
-                    "</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='cg-section'><h3>{t('Recently checked')}</h3><p>"
+                    f"{t('Open instantly from saved evidence.')}</p></div>", unsafe_allow_html=True)
         cols = st.columns(3)
         for i, r in enumerate(recent):
             dot = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(r["risk"].get("light"), "⚪")
-            cols[i % 3].button(f"{dot} {r['target']} · {r['procedure']} · {r['risk'].get('points', '?')}/100",
+            cols[i % 3].button(f"{dot} {r['target']} · {t(r['procedure'])} · {r['risk'].get('points', '?')}/100",
                                on_click=reopen, args=(r["target"], r["procedure"]),
                                key=f"recent-{r['target']}-{r['procedure']}", use_container_width=True)
-    with st.expander("Compare two clinics you have checked"):
+    with st.expander(t("Compare two clinics you have checked")):
         a, b = st.columns(2)
-        first, second = a.text_input("Clinic A"), b.text_input("Clinic B")
-        if st.button("Compare", disabled=not (first and second)):
+        first, second = a.text_input(t("Clinic A")), b.text_input(t("Clinic B"))
+        if st.button(t("Compare"), disabled=not (first and second)):
             cmp = compare([first, second], procedure, get_store())
 
-            def verdict(t):
-                v = cmp["scores"][t]
-                return "no saved evidence" if v is None else f"{v['light']} {v['points']}/100"
+            def verdict(clinic):
+                v = cmp["scores"][clinic]
+                return t("no saved evidence") if v is None else f"{t(LIGHTS[v['light']][0])} {v['points']}/100"
 
-            st.markdown(f"| Check | {first} | {second} |\n|---|---|---|\n"
-                        + "".join(f"| {CHECK_LABELS.get(c, c)} | {cmp['rows'][first][c]} | "
+            st.markdown(f"| {t('Check')} | {first} | {second} |\n|---|---|---|\n"
+                        + "".join(f"| {t(CHECK_LABELS.get(c, c))} | {cmp['rows'][first][c]} | "
                                   f"{cmp['rows'][second][c]} |\n" for c in cmp["checks"])
-                        + f"| **Verdict** | {verdict(first)} | {verdict(second)} |")
+                        + f"| **{t('Verdict')}** | {verdict(first)} | {verdict(second)} |")
     st.markdown(
-        "<div class='cg-section' id='methodology'><h3>Methodology</h3><p>An AI agent plans the research and "
-        "reads public sources; code rejects any citation it did not actually retrieve; a fixed scoring rule sets "
-        "the colour. Findings are reused for 3 to 90 days depending on the check, then researched again. "
-        "Accreditation bodies that block automated access (such as JCI) are checked through cited pages "
-        "instead.</p></div>", unsafe_allow_html=True)
+        f"<div class='cg-section' id='methodology'><h3>{t('Methodology')}</h3><p>"
+        + t("An AI agent plans the research and reads public sources; code rejects any citation it did not actually "
+            "retrieve; a fixed scoring rule sets the colour. Findings are reused for 3 to 90 days depending on the "
+            "check, then researched again. Accreditation bodies that block automated access (such as JCI) are "
+            "checked through cited pages instead.")
+        + "</p></div>", unsafe_allow_html=True)
 
-st.markdown("<div class='cg-footer'><span>🛡️ ClinicGuard · independent, no clinic commissions</span>"
-            "<span>Summarises public sources. Not medical advice.</span></div>", unsafe_allow_html=True)
+st.markdown(f"<div class='cg-footer'><span>{t('🛡️ ClinicGuard · independent, no clinic commissions')}</span>"
+            f"<span>{t('Summarises public sources. Not medical advice.')}</span></div>", unsafe_allow_html=True)
