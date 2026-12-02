@@ -162,3 +162,80 @@ def test_cached_summary_comes_from_the_same_procedure(tmp_path):
     store.save("X", "Hair transplant", {"summary": "hair"}, {}, [], now=2)
     assert store.latest_report("X", "Rhinoplasty")["summary"] == "nose"
     assert store.latest_report("X", "Liposuction")["summary"] == "hair"  # falls back to the newest
+
+
+# --- T5: registry lookup before the model loop (fake registry, no database) ---
+
+REG_URL = "https://shgmturizmdb.saglik.gov.tr/TR-94834/yetkili-hastaneler.html"
+_real_registry_hits = agent._registry_hits
+
+
+@pytest.fixture(autouse=True)
+def no_real_registry(monkeypatch):
+    """Keep every test hermetic: never read a local data/registries.db."""
+    monkeypatch.setattr(agent, "_registry_hits", lambda target: [])
+
+
+def reg_hit(name="Özel X Hastanesi", score=1.0):
+    return {"source": "moh_health_tourism", "name": name, "city": "İstanbul", "url": REG_URL, "score": score}
+
+
+def fake_registry(monkeypatch, hits):
+    monkeypatch.setattr(agent, "_registry_hits", lambda target: hits)
+
+
+def license_findings(r):
+    return [f for f in r.report["findings"] if f["check"] == "clinic_license"]
+
+
+def test_single_exact_registry_hit_verifies_licence_without_the_model(monkeypatch):
+    fake_registry(monkeypatch, [reg_hit(), reg_hit("Özel X Ortopedi", 0.92)])
+    r, client = investigate()
+    prompt = client.calls[0][1]["content"]
+    assert "Investigate only:" in prompt and "clinic_license" not in prompt.split("Investigate only:")[1]
+    lic = license_findings(r)
+    assert len(lic) == 1 and lic[0]["status"] == "verified" and lic[0]["source_urls"] == [REG_URL]
+    assert r.grounded_ratio == 1.0 and "clinic_license" not in r.cached_checks
+
+
+def test_ambiguous_or_partial_registry_hits_change_nothing(monkeypatch):
+    for hits in ([reg_hit(), reg_hit("Özel X Hastanesi")], [reg_hit(score=0.925)], []):
+        fake_registry(monkeypatch, hits)
+        r, client = investigate(use_cache=False)
+        assert "Investigate only:" not in client.calls[0][1]["content"]
+        assert license_findings(r)[0]["source_urls"] == [URL]  # the model's own finding
+
+
+def test_registry_errors_are_skipped_silently(monkeypatch, tmp_path):
+    from clinicguard import registries
+    db = tmp_path / "reg.db"
+    db.write_text("")
+    monkeypatch.setattr(registries, "DB_PATH", str(db))
+    monkeypatch.setattr(registries, "lookup", lambda *a, **k: 1 / 0)
+    assert _real_registry_hits("X") == []
+    monkeypatch.setattr(registries, "DB_PATH", str(tmp_path / "missing.db"))
+    assert _real_registry_hits("X") == []
+
+
+def test_unretrieved_url_never_reaches_the_report():
+    bad = full_report() | {"findings": [
+        {"check": "surgeon_credentials", "status": "verified", "detail": "d", "source_urls": ["https://made-up.example"]},
+        {"check": "reviews", "status": "concern", "severity": "low", "detail": "d",
+         "source_urls": [URL, "https://made-up.example/2"]}]}
+    client = FakeClient([reply(call("1", "web_search", {"query": "q"}))]
+                        + [reply(call(str(i), "submit_report", bad)) for i in range(2, 5)])
+    r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily(), use_cache=False)
+    by_check = {f["check"]: f for f in r.report["findings"]}
+    assert by_check["surgeon_credentials"]["status"] == "not_found"
+    assert by_check["surgeon_credentials"]["source_urls"] == []
+    assert by_check["reviews"]["source_urls"] == [URL]
+
+
+def test_not_found_next_to_real_evidence_is_dropped():
+    dup = full_report() | {"findings": [
+        {"check": "reviews", "status": "concern", "severity": "low", "detail": "d", "source_urls": [URL]},
+        {"check": "reviews", "status": "not_found", "detail": "d", "source_urls": []},
+        {"check": "pricing", "status": "not_found", "detail": "a", "source_urls": []},
+        {"check": "pricing", "status": "not_found", "detail": "b", "source_urls": []}]}
+    r, _ = investigate(report=dup, use_cache=False)
+    assert [(f["check"], f["status"]) for f in r.report["findings"]] == [("reviews", "concern"), ("pricing", "not_found")]
