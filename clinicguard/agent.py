@@ -2,6 +2,7 @@
 import json
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 from openai import BadRequestError, OpenAI
@@ -93,6 +94,43 @@ def _save(cache: Store, target: str, procedure: str, report: dict, res: RunResul
         emit(f"Could not save evidence: {type(e).__name__}: {e}")
 
 
+def _registry_hits(target: str) -> list[dict]:
+    """Ministry of Health registry lookup (layer A). No database or any error: no hits, silently."""
+    try:
+        from . import registries
+        if not Path(registries.DB_PATH).exists():
+            return []
+        return registries.lookup(target)
+    except Exception:
+        return []
+
+
+def _registry_finding(target: str) -> dict | None:
+    """CONTRACT rule for callers: verify only when exactly one entry scores 1.0; anything else changes nothing."""
+    exact = [h for h in _registry_hits(target) if h.get("score") == 1.0]
+    if len(exact) != 1:
+        return None
+    h = exact[0]
+    return {"check": "clinic_license", "status": "verified", "source_urls": [h["url"]],
+            "detail": f"Listed by the Turkish Ministry of Health as holding an international health tourism "
+                      f"authorisation: {h['name']} ({h.get('city') or 'city not listed'})."}
+
+
+def _finalise(findings: list[dict], seen_urls: set[str]) -> list[dict]:
+    """Last grounding gate: drop unretrieved URLs (a claim left without sources becomes not_found), then keep
+    one entry per check unless there is real evidence (no 'not_found' next to a concern for the same check)."""
+    out = []
+    for f in findings:
+        urls = [u for u in f.get("source_urls") or [] if _norm(u) in seen_urls]
+        if f.get("status") in ("verified", "concern") and not urls:
+            f = {"check": f.get("check"), "status": "not_found", "detail": "No retrievable source confirmed this."}
+        out.append({**f, "source_urls": urls})
+    real = {f["check"] for f in out if f.get("status") != "not_found"}
+    seen_nf: set = set()
+    return [f for f in out if f.get("status") != "not_found"
+            or (f["check"] not in real and not (f["check"] in seen_nf or seen_nf.add(f["check"])))]
+
+
 def run(target: str, procedure: str, provider_name: str = "nebius",
         on_event: Callable[[str], None] | None = None,
         client: OpenAI | None = None, tavily: Tavily | None = None,
@@ -112,11 +150,16 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     cached = [{k: v for k, v in f.items() if k != "retrieved_at"}
               for f in (cache.fresh_findings(target, procedure) if cache else [])]
     res.cached_checks = sorted({f["check"] for f in cached})
-    todo = [c for c in REQUIRED_CHECKS if c not in res.cached_checks]
     if res.cached_checks:
         emit(f"Reusing recent evidence for: {', '.join(res.cached_checks)}")
+    # registry (layer A): a single exact Ministry of Health match settles clinic_license without the model
+    reg = _registry_finding(target) if "clinic_license" not in res.cached_checks else None
+    if reg:
+        emit("Ministry of Health registry: clinic_license verified")
+        cached = cached + [reg]
+    todo = [c for c in REQUIRED_CHECKS if c not in {f["check"] for f in cached}]
 
-    if cached and not todo:  # everything is fresh: no model call, no search
+    if cached and not todo and cache:  # everything is known: no model call, no search
         prev = cache.latest_report(target, procedure) or {}
         res.report = {"clinic_name": prev.get("clinic_name", target), "surgeon_name": prev.get("surgeon_name", ""),
                       "procedure": procedure, "summary": prev.get("summary", ""), "findings": cached,
@@ -139,7 +182,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
         {"role": "user", "content": f"Clinic / surgeon: {target}\nProcedure: {procedure}"
                                     + (_cache_note(cached, todo) if cached else "")},
     ]
-    cached_set = set(res.cached_checks)
+    cached_set = {f["check"] for f in cached}
     # cached findings were grounded when stored, so their URLs count as retrieved
     seen_urls: set[str] = {_norm(u) for f in cached for u in f["source_urls"]}
     repairs = 0
@@ -208,11 +251,14 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                                            "remove unsupported claims or mark them not_found.",
                                   "problems": problems}
                     else:
+                        raw_own, own = own, _finalise(own, seen_urls)
+                        args = {**args, "findings": own + cached}
                         res.report, res.grounded_ratio = args, ratio
                         res.risk = score(args)
                         emit("Report accepted")
                         if cache:
-                            _save(cache, target, procedure, args, res, own, seen_urls, emit)
+                            # store the model's own grounded findings only, never a downgraded claim
+                            _save(cache, target, procedure, args, res, raw_own, seen_urls, emit)
                         output = {"ok": True}
                 elif name != "_invalid":
                     output = {"error": f"unknown tool {name}"}
