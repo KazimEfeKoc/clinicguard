@@ -62,7 +62,7 @@ def test_ungrounded_citation_triggers_repair():
     client = FakeClient([reply(call("1", "web_search", {"query": "q"})),
                          reply(call("2", "submit_report", report("https://made-up.example"))),
                          reply(call("3", "submit_report", report("https://registry.example/surgeon")))])
-    r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily())
+    r = agent.run("Op. Dr. X", "Rhinoplasty", client=client, tavily=FakeTavily())  # a named surgeon is researched
     assert r.grounded_ratio == 1.0 and any("Grounding check failed" in e for e in r.events)
 
 
@@ -100,7 +100,8 @@ def test_repeat_query_is_served_from_store_without_model_calls():
     assert first.cached_checks == []
     second = agent.run("x ", "Rhinoplasty", client=FakeClient([]), tavily=FakeTavily())
     assert second.error is None and second.steps == 0 and second.prompt_tokens == 0
-    assert second.cached_checks == sorted(REQUIRED_CHECKS)
+    # no surgeon named: surgeon_credentials is set by code each run, not read from the store
+    assert second.cached_checks == sorted(set(REQUIRED_CHECKS) - {"surgeon_credentials"})
     assert second.report["summary"] == "first summary" and second.risk == first.risk
 
 
@@ -111,7 +112,7 @@ def test_partial_cache_only_investigates_missing_checks():
         {"check": c, "status": "concern" if c == "clinic_license" else "verified", "severity": "high",
          "detail": c, "source_urls": [URL]} for c in REQUIRED_CHECKS]})
     prompt = client.calls[0][1]["content"]
-    assert "Investigate only: surgeon_credentials, malpractice_news, reviews, pricing" in prompt
+    assert "Investigate only: malpractice_news, reviews, pricing" in prompt  # surgeon: none named
     lic = [f for f in r.report["findings"] if f["check"] == "clinic_license"]
     assert lic == [{"check": "clinic_license", "status": "verified", "detail": "clinic_license", "source_urls": [URL]}]
     assert r.cached_checks == ["accreditation", "clinic_license"]
@@ -137,7 +138,7 @@ def test_ungrounded_findings_are_not_stored():
     client = FakeClient([reply(call(str(i), "submit_report", bad)) for i in range(3)])
     r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily())
     assert r.report and r.grounded_ratio == 0.0  # accepted after repairs ran out
-    assert Store(config.DB_PATH).fresh_findings("X", "Rhinoplasty") == []
+    assert all(not f["source_urls"] for f in Store(config.DB_PATH).fresh_findings("X", "Rhinoplasty"))
 
 
 def test_cache_off_neither_reads_nor_writes(tmp_path):
@@ -202,7 +203,7 @@ def test_ambiguous_or_partial_registry_hits_change_nothing(monkeypatch):
     for hits in ([reg_hit(), reg_hit("Özel X Hastanesi")], [reg_hit(score=0.925)], []):
         fake_registry(monkeypatch, hits)
         r, client = investigate(use_cache=False)
-        assert "Investigate only:" not in client.calls[0][1]["content"]
+        assert "clinic_license" in client.calls[0][1]["content"].split("Investigate only:")[1]
         assert license_findings(r)[0]["source_urls"] == [URL]  # the model's own finding
 
 
@@ -238,7 +239,8 @@ def test_not_found_next_to_real_evidence_is_dropped():
         {"check": "pricing", "status": "not_found", "detail": "a", "source_urls": []},
         {"check": "pricing", "status": "not_found", "detail": "b", "source_urls": []}]}
     r, _ = investigate(report=dup, use_cache=False)
-    assert [(f["check"], f["status"]) for f in r.report["findings"]] == [("reviews", "concern"), ("pricing", "not_found")]
+    assert [(f["check"], f["status"]) for f in r.report["findings"]] == [("reviews", "concern"), ("pricing", "not_found"),
+                                                                    ("surgeon_credentials", "not_found")]
 
 
 # --- location: goes to the model, scopes the Turkish registry, never changes the cache key ---
@@ -297,3 +299,30 @@ def test_clinic_queries_keep_the_t5_rule(monkeypatch):
     assert agent._registry_finding("X") is None  # two exact hits across categories: ambiguous, as before
     fake_registry(monkeypatch, [practice_hit("X Muayenehanesi")])
     assert agent._registry_finding("X")["check"] == "clinic_license"
+
+
+# --- quality rules (Berat 14:45): no surgeon picked for the patient; reviews need a complaint search ---
+
+def test_no_surgeon_named_means_not_found_even_if_the_model_picks_one():
+    r, client = investigate(target="Acibadem Maslak Hospital", use_cache=False)  # full_report verifies a surgeon
+    surgeon = [f for f in r.report["findings"] if f["check"] == "surgeon_credentials"]
+    assert surgeon == [agent.NO_SURGEON]
+    assert "surgeon_credentials" not in client.calls[0][1]["content"].split("Investigate only:")[1]
+    assert "Never choose a surgeon on the patient's behalf" in client.calls[0][0]["content"]
+    assert r.risk["points"] <= 75  # the -25 for an unnamed surgeon always applies
+
+
+def test_named_surgeon_is_still_researched():
+    r, client = investigate(target="Acibadem Maslak, Op. Dr. X", use_cache=False)
+    assert "Investigate only:" not in client.calls[0][1]["content"]
+    assert [f["status"] for f in r.report["findings"] if f["check"] == "surgeon_credentials"] == ["verified"]
+
+
+def test_reviews_need_a_complaint_platform_search():
+    def run(query):
+        client = FakeClient([reply(call("1", "web_search", {"query": query})),
+                             reply(call("2", "submit_report", full_report()))])
+        r = agent.run("Op. Dr. X", "Rhinoplasty", client=client, tavily=FakeTavily(), use_cache=False)
+        return [f["status"] for f in r.report["findings"] if f["check"] == "reviews"]
+    assert run("X reviews") == ["not_found"]
+    assert run("X şikayet") == ["verified"] and run("X patient complaints") == ["verified"]

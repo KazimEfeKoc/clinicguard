@@ -1,5 +1,6 @@
 """The investigation agent: the model plans the checks and calls tools; code enforces grounding."""
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,7 +32,17 @@ guess and never treat missing evidence as proof of wrongdoing.
 - Use neutral language ("no record was found"), never accusations.
 - Every "verified" or "concern" finding must cite URLs you actually retrieved.
 - Search in English and in the clinic's local language.
+- Never choose a surgeon on the patient's behalf. If the patient named no surgeon, do not research or \
+report on individual surgeons.
+- For reviews, search at least one complaint platform in the clinic's local language (Turkey: Şikayetvar) \
+before you call reviews verified; marketing aggregators alone are not enough.
 - When you are done, call submit_report exactly once."""
+
+NO_SURGEON = {"check": "surgeon_credentials", "status": "not_found", "source_urls": [],
+              "detail": "No surgeon was named, so no surgeon could be checked. Ask the clinic which surgeon "
+                        "will operate, then check that surgeon."}
+COMPLAINT_WORDS = re.compile(r"şikayet|sikayet|complaint", re.I)
+COMPLAINT_SITES = ("sikayetvar.com",)
 
 MAX_REPAIRS = 2
 
@@ -125,6 +136,20 @@ def looks_like_surgeon(target: str) -> bool:
     return bool(words) and words[0] in SURGEON_TITLES
 
 
+def names_surgeon(target: str) -> bool:
+    """True if the input names a surgeon anywhere ('Clinic X, Op. Dr. Y' counts)."""
+    return any(w in SURGEON_TITLES for w in entity_key(target).split())
+
+
+def _require_complaint_search(findings: list[dict], searched: bool) -> list[dict]:
+    """Reviews may only be 'verified' after a complaint-platform search; otherwise they become not_found."""
+    if searched:
+        return findings
+    return [{"check": "reviews", "status": "not_found", "source_urls": [],
+             "detail": "Not verified: no complaint platform was searched for this clinic."}
+            if f.get("check") == "reviews" and f.get("status") == "verified" else f for f in findings]
+
+
 def _exact_hit(target: str, location: str, practice: bool | None = None) -> dict | None:
     """CONTRACT rule for callers: exactly one entry scoring 1.0, else nothing. `practice` limits the search to
     private practices (True), to everything else (False), or not at all (None)."""
@@ -207,6 +232,10 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     if practice:
         emit("Registry: Ministry of Health lists this surgeon's private practice (authorisation only, not specialty)")
         cached = cached + [practice]
+    if not names_surgeon(target):  # never let the model pick a surgeon for the patient
+        cached = [f for f in cached if f["check"] != "surgeon_credentials"] + [NO_SURGEON]
+        res.cached_checks = [c for c in res.cached_checks if c != "surgeon_credentials"]
+        emit("No surgeon named: the report asks which surgeon will operate")
     todo = [c for c in REQUIRED_CHECKS if c not in {f["check"] for f in cached}]
 
     if cached and not todo and cache:  # everything is known: no model call, no search
@@ -237,6 +266,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     # cached findings were grounded when stored, so their URLs count as retrieved
     seen_urls: set[str] = {_norm(u) for f in cached for u in f["source_urls"]}
     repairs = 0
+    complaint_searched = False
     sampling = {"temperature": 0.2}
 
     def complete():
@@ -282,6 +312,8 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
 
                 if name == "web_search":
                     emit(f"Searching: {args.get('query')}")
+                    complaint_searched |= bool(COMPLAINT_WORDS.search(args.get("query") or "")) or any(
+                        s in d for d in (args.get("include_domains") or []) for s in COMPLAINT_SITES)
                     hits = tavily.search(args.get("query", ""), include_domains=args.get("include_domains"))
                     seen_urls.update(_norm(h["url"]) for h in hits)
                     output = hits
@@ -302,6 +334,8 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                                            "remove unsupported claims or mark them not_found.",
                                   "problems": problems}
                     else:
+                        searched = complaint_searched or any(s in u for u in seen_urls for s in COMPLAINT_SITES)
+                        own = _require_complaint_search(own, searched)
                         raw_own, own = own, _finalise(own, seen_urls)
                         args = {**args, "findings": own + cached}
                         res.report, res.grounded_ratio = args, ratio
