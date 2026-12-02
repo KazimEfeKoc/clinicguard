@@ -8,8 +8,8 @@ Status: `todo` → `in progress` → `review` (PR open) → `done` (merged).
 
 | ID | Task | Owner | Branch / PR | Depends on | Touches | Status |
 |---|---|---|---|---|---|---|
-| T1 | SQLite evidence store + TTL cache | Berat | `feat/evidence-store` (review: Efe) | | `store.py`, `agent.py`, `config.py`, `app.py`, `bench/run_bench.py`, `tests/test_offline.py` | review |
-| T2 | Parallel sub-agents per check + cheap-model page summaries | Efe | `feat/parallel-checks` | T1 | `agent.py`, `tools.py`, new `subagents.py` | todo |
+| T1 | SQLite evidence store + TTL cache | Berat | `feat/evidence-store` (review: Efe) | | `store.py`, `agent.py`, `config.py`, `app.py`, `bench/run_bench.py`, `tests/test_offline.py` | done |
+| T2 | Parallel sub-agents per check + cheap-model page summaries | Efe | `feat/parallel-checks` | T1 | `agent.py`, `tools.py`, new `subagents.py`, `tests/test_offline.py`, new `tests/test_subagents.py`, `bench/RESULTS.md` | in progress |
 | T3 | Registry bulk download (Ministry of Health, JCI) | Berat | `feat/registries` | | new `registries.py`, new `tests/test_registries.py`, `README.md` | todo |
 | T4 | Advisor chat layer (`explain_score`, `compare` first) | Berat | `feat/advisor` | T1 | new `advisor.py`, `app.py` | todo |
 | T5 | Wire registry lookups into the agent | | | T1, T3 | `agent.py` | todo |
