@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from openai import OpenAI
+from openai import BadRequestError, OpenAI
 
 from . import config
 from .scoring import score
@@ -94,13 +94,24 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     ]
     seen_urls: set[str] = set()
     repairs = 0
+    sampling = {"temperature": 0.2}
     start = time.perf_counter()
+
+    def complete():
+        nonlocal sampling
+        try:
+            return client.chat.completions.create(
+                model=prov.model, messages=messages, tools=TOOLS, tool_choice="auto", **sampling)
+        except BadRequestError as e:
+            if sampling and "temperature" in str(e):  # some reasoning models only accept the default
+                sampling = {}
+                return complete()
+            raise
 
     try:
         for step in range(config.MAX_STEPS):
             res.steps = step + 1
-            resp = client.chat.completions.create(
-                model=prov.model, messages=messages, tools=TOOLS, tool_choice="auto", temperature=0.2)
+            resp = complete()
             if resp.usage:
                 res.prompt_tokens += resp.usage.prompt_tokens
                 res.completion_tokens += resp.usage.completion_tokens
