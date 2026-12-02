@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS evidence (
     expires_at   REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS evidence_lookup ON evidence (entity_key, check_name, scope);
+CREATE TABLE IF NOT EXISTS usage (
+    day  TEXT PRIMARY KEY,
+    runs INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS reports (
     entity_key  TEXT NOT NULL,
     target      TEXT NOT NULL,
@@ -140,3 +144,16 @@ class Store:
                 f"GROUP BY {group} ORDER BY MAX(created_at) DESC LIMIT ?", (*args, limit)).fetchall()
         return [{"target": t, "procedure": p, "report": json.loads(r), "risk": json.loads(k)}
                 for t, p, r, k, _ in rows]
+
+    def runs_today(self, day: str | None = None) -> int:
+        """Checks that called a model today (UTC): the public deploy's spend cap counts these."""
+        day = day or time.strftime("%Y-%m-%d", time.gmtime())
+        with self._conn() as c:
+            row = c.execute("SELECT runs FROM usage WHERE day=?", (day,)).fetchone()
+        return row[0] if row else 0
+
+    def record_run(self, day: str | None = None) -> None:
+        day = day or time.strftime("%Y-%m-%d", time.gmtime())
+        with self._conn() as c:
+            c.execute("INSERT INTO usage (day, runs) VALUES (?, 1) "
+                      "ON CONFLICT(day) DO UPDATE SET runs = runs + 1", (day,))

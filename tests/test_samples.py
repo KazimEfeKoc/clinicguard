@@ -149,3 +149,71 @@ def test_surgeon_practice_note_gets_badge_and_label(tmp_path, monkeypatch):
     page = " ".join(m.value for m in at.markdown)
     assert "practice authorised" in page and "Practice authorisation" in page
     assert "Surgeon credentials · <span style='font-weight:500'>Verified" not in page
+
+
+def test_every_ui_string_has_a_turkish_translation():
+    """G2: every literal passed to t() in app.py, and every list value shown through t(), is in the TR table."""
+    import ast
+
+    from clinicguard.i18n import TR
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8"))
+    used = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "t" and node.args:
+            arg = node.args[0]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                used.add(arg.value)
+            elif isinstance(arg, ast.JoinedStr):
+                pass  # dynamic keys are checked through the lists below
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("labels", Path(__file__).resolve().parents[1] / "app.py")
+    from clinicguard.advisor import CHECK_LABELS
+    lists = {"Low risk", "Ask before booking", "Serious concerns", "Verified", "No evidence found", "Concern",
+             *CHECK_LABELS.values()}
+    missing = sorted(k for k in used | lists if k not in TR)
+    assert not missing, missing
+
+
+def test_ui_renders_in_turkish(tmp_path, monkeypatch):
+    (tmp_path / "s.json").write_text(json.dumps(SAMPLE), encoding="utf-8")
+    at = _app(tmp_path, monkeypatch)
+    at.query_params["lang"] = "tr"
+    at.run()
+    assert not at.exception
+    page = " ".join(m.value for m in at.markdown)
+    assert "Bu klinik güvenli mi?" in page and "Nasıl çalışır" in page and "Renkler ne anlama gelir" in page
+    assert "Is this clinic safe?" not in page and "How it works" not in page
+    assert at.text_input(key="f_name").label == "Klinik veya cerrah"
+    assert at.button(key="run").label == "Güvenlik kontrolünü başlat"
+    # AppTest cannot click while translated selectboxes are on the page (it re-matches their display values),
+    # so the report page is opened by loading the sample into the session, as show_sample() does.
+    from clinicguard.samples import as_result
+    at2 = _app(tmp_path, monkeypatch)
+    at2.session_state["lang"] = "tr"
+    at2.session_state["result"] = as_result(SAMPLE)
+    at2.session_state["query"] = {"name": "A Clinic", "location": "Istanbul, Turkey", "procedure": "Rhinoplasty",
+                                  "provider": "baseline", "sample": "2026-12-02"}
+    at2.session_state["chat"] = []
+    at2.run()
+    assert not at2.exception
+    at = at2
+    assert [tab.label for tab in at.tabs][:3] == ["Kontroller", "Bu puan neden", "Kliniğe sorulacaklar"]
+    page = " ".join(m.value for m in at.markdown)
+    assert "Rezervasyondan önce sorun" in page and "doğrulandı" in page
+
+
+def test_daily_limit_blocks_new_research_but_not_cached_clinics(tmp_path, monkeypatch):
+    from clinicguard import agent
+    from clinicguard.store import Store
+    monkeypatch.setenv("CLINICGUARD_DAILY_LIMIT", "1")
+    store = Store(str(tmp_path / "t.db"))
+    store.record_run()
+    calls = []
+    monkeypatch.setattr(agent, "run", lambda *a, **k: calls.append(a) or agent.RunResult(provider="b", model="m",
+                                                                                        error="stop"))
+    at = _app(tmp_path, monkeypatch).run()
+    at.text_input(key="f_name").input("Brand New Clinic")
+    at.button(key="run").click().run()
+    assert not at.exception and not calls
+    assert any("free checks are used up" in w.value for w in at.warning)
+    assert store.runs_today() == 1

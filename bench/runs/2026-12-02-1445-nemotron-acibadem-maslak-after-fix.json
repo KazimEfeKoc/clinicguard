@@ -1,0 +1,125 @@
+{
+ "result": {
+  "provider": "nebius",
+  "model": "nvidia/nemotron-3-super-120b-a12b",
+  "steps": 6,
+  "latency_s": 16.91,
+  "prompt_tokens": 25977,
+  "completion_tokens": 1666,
+  "cost_usd": 0.0092925,
+  "grounded_ratio": 1.0,
+  "risk": {
+   "points": 75,
+   "light": "green",
+   "reasons": [
+    "surgeon_credentials: no evidence found"
+   ]
+  },
+  "error": null,
+  "searches": 4,
+  "reads": 1,
+  "findings": [
+   [
+    "accreditation",
+    "verified",
+    null,
+    2
+   ],
+   [
+    "malpractice_news",
+    "not_found",
+    null,
+    2
+   ],
+   [
+    "reviews",
+    "verified",
+    null,
+    2
+   ],
+   [
+    "pricing",
+    "not_found",
+    null,
+    2
+   ],
+   [
+    "clinic_license",
+    "verified",
+    null,
+    1
+   ],
+   [
+    "surgeon_credentials",
+    "not_found",
+    null,
+    0
+   ]
+  ],
+  "max_steps": 14,
+  "tavily_mode": "keyless"
+ },
+ "report": {
+  "clinic_name": "Acibadem Maslak Hospital",
+  "procedure": "Rhinoplasty",
+  "summary": "Acibadem Maslak Hospital holds JCI accreditation and is authorized for international health tourism by the Turkish Ministry of Health. No surgeon was named, so surgeon credentials remain unverified. Public records show no malpractice lawsuits, but patient complaints exist on local complaint platforms. Pricing for rhinoplasty appears consistent with market rates for JCI-accredited hospitals in Turkey.",
+  "findings": [
+   {
+    "check": "accreditation",
+    "status": "verified",
+    "detail": "The hospital displays Joint Commission International (JCI) accreditation on its website and in international patient guides.",
+    "source_urls": [
+     "https://www.acibadem.com.tr/en/hospital/maslak-hospital",
+     "https://acibademinternational.com/hospital/maslak-hospital"
+    ]
+   },
+   {
+    "check": "malpractice_news",
+    "status": "not_found",
+    "detail": "Searches for lawsuits, regulator actions, or adverse news involving Acibadem Maslak Hospital returned no specific malpractice reports.",
+    "source_urls": [
+     "https://acibademinternational.com/hospital/maslak-hospital",
+     "https://www.acibadem.com.tr/en/hospital/maslak-hospital"
+    ]
+   },
+   {
+    "check": "reviews",
+    "status": "verified",
+    "detail": "Patient complaints on Şikayetvar mention billing delays, appointment scheduling issues, and medication errors; no evidence of widespread fake reviews was found.",
+    "source_urls": [
+     "https://www.sikayetvar.com/acibadem-hastanesi/acibadem-maslak-hastanesinde-is-bankasi-provizyon-onayi-gecikmesi-ve-ameliyat-tarihinin-belirsizligi",
+     "https://www.sikayetvar.com/acibadem-hastanesi/istanbul/maslak"
+    ]
+   },
+   {
+    "check": "pricing",
+    "status": "not_found",
+    "detail": "Rhinoplasty prices quoted (from €3,600 treatment-only; €3,650–€5,600 with hospital and anesthesia) align with typical ranges for JCI-accredited Turkish hospitals and are not markedly below market.",
+    "source_urls": [
+     "https://flymedi.com/acibadem-maslak-hospital/43?tId=300",
+     "https://acibademinternational.com/patient-guides/rhinoplasty-cost-in-turkey"
+    ]
+   },
+   {
+    "check": "clinic_license",
+    "status": "verified",
+    "source_urls": [
+     "https://shgmturizmdb.saglik.gov.tr/TR-94834/yetkili-hastaneler.html"
+    ],
+    "detail": "Listed by the Turkish Ministry of Health as holding an international health tourism authorisation: Özel Acıbadem Maslak Hastanesi (İstanbul)."
+   },
+   {
+    "check": "surgeon_credentials",
+    "status": "not_found",
+    "source_urls": [],
+    "detail": "No surgeon was named, so no surgeon could be checked. Ask the clinic which surgeon will operate, then check that surgeon."
+   }
+  ],
+  "questions_to_ask": [
+   "Which specific surgeon will perform my rhinoplasty?",
+   "Can you provide the surgeon’s board certification, membership in Turkish Plastic Reconstructive and Aesthetic Surgery Society, and ISAPS status?",
+   "Please give a detailed written cost estimate including surgeon fees, hospital charges, anesthesia, and any potential extra costs for revisions or complications.",
+   "What is your policy for revision rhinoplasty if the initial result requires correction?"
+  ]
+ }
+}
