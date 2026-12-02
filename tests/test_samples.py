@@ -39,7 +39,7 @@ def test_ui_landing_example_and_sample(tmp_path, monkeypatch):
     assert not at.exception
     page = " ".join(m.value for m in at.markdown)
     assert "Sample report recorded" in page and "government registry" in page and "saglik.gov.tr" in page
-    assert len(at.tabs) == 4
+    assert len(at.tabs) == 5  # checks, why, questions, sources, before you book
 
 
 def test_friendly_errors_and_keyless_advisor(tmp_path, monkeypatch):
@@ -56,3 +56,38 @@ def test_friendly_errors_and_keyless_advisor(tmp_path, monkeypatch):
     assert not at.exception
     assert any("advisor needs a model key" in i.value for i in at.info)  # no chat box without keys
     assert len(at.chat_input) == 0
+
+
+def _app(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from clinicguard import config, samples
+    monkeypatch.setattr(samples, "SAMPLES_DIR", tmp_path)
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
+    return AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30)
+
+
+def test_shared_link_prefills_form_and_country_note(tmp_path, monkeypatch):
+    at = _app(tmp_path, monkeypatch)
+    at.query_params.update(clinic="Memorial Sisli", city="Istanbul", country="Turkey", procedure="Facelift")
+    at.run()
+    assert not at.exception
+    assert at.text_input(key="f_name").value == "Memorial Sisli"
+    assert at.selectbox(key="f_procedure").value == "Facelift"
+    assert any("Government registry connected" in c.value for c in at.caption)
+    at.selectbox(key="f_country").select("Hungary").run()
+    assert any("No government registry connected for Hungary" in c.value for c in at.caption)
+
+
+def test_recent_check_reopens_from_saved_evidence(tmp_path, monkeypatch):
+    from clinicguard import agent, config
+    from clinicguard.store import Store
+    Store(str(tmp_path / "t.db")).save("Old Clinic", "Rhinoplasty", {"summary": "x"},
+                                       {"light": "green", "points": 90}, [])
+    calls = []
+    monkeypatch.setattr(agent, "run", lambda target, procedure, *a, **k: calls.append((target, procedure, k))
+                        or agent.RunResult(provider="b", model="m", error="stop"))
+    at = _app(tmp_path, monkeypatch).run()
+    at.button(key="recent-Old Clinic-Rhinoplasty").click().run()
+    assert not at.exception
+    assert calls and calls[0][:2] == ("Old Clinic", "Rhinoplasty") and calls[0][2]["use_cache"] is True
