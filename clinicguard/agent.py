@@ -314,14 +314,24 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                     emit(f"Searching: {args.get('query')}")
                     complaint_searched |= bool(COMPLAINT_WORDS.search(args.get("query") or "")) or any(
                         s in d for d in (args.get("include_domains") or []) for s in COMPLAINT_SITES)
-                    hits = tavily.search(args.get("query", ""), include_domains=args.get("include_domains"))
-                    seen_urls.update(_norm(h["url"]) for h in hits)
+                    try:
+                        hits = tavily.search(args.get("query", ""), include_domains=args.get("include_domains"))
+                    except Exception as e:  # a failed search must not end the whole check
+                        emit(f"Search unavailable ({type(e).__name__}); continuing")
+                        hits = {"error": "search unavailable right now; use other results or mark not_found"}
+                    if isinstance(hits, list):
+                        seen_urls.update(_norm(h["url"]) for h in hits)
                     output = hits
                 elif name == "read_page":
                     urls = (args.get("urls") or [])[:3]
                     emit(f"Reading: {', '.join(urls)}")
-                    pages = tavily.extract(urls)
-                    seen_urls.update(_norm(p["url"]) for p in pages)
+                    try:
+                        pages = tavily.extract(urls)
+                    except Exception as e:
+                        emit(f"Page read unavailable ({type(e).__name__}); continuing")
+                        pages = {"error": "page could not be read; do not cite it"}
+                    if isinstance(pages, list):
+                        seen_urls.update(_norm(p["url"]) for p in pages)
                     output = pages
                 elif name == "submit_report":
                     own = [f for f in args.get("findings", []) if f.get("check") not in cached_set]

@@ -345,3 +345,16 @@ def test_tavily_retries_after_rate_limit(monkeypatch):
     monkeypatch.setattr(tavily_client.time, "sleep", lambda s: None)
     hits = tavily_client.Tavily("").search("q")
     assert len(calls) == 3 and hits[0]["url"] == "https://a.example"
+
+
+def test_failed_search_does_not_end_the_check():
+    class DownTavily(FakeTavily):
+        def search(self, query, include_domains=None):
+            raise RuntimeError("429")
+
+    client = FakeClient([reply(call("1", "web_search", {"query": "q"})),
+                         reply(call("2", "submit_report", {"clinic_name": "X", "procedure": "Rhinoplasty",
+                                                            "summary": "s", "findings": []}))])
+    r = agent.run("X", "Rhinoplasty", client=client, tavily=DownTavily(), use_cache=False)
+    assert r.error is None and r.report is not None
+    assert any("Search unavailable" in e for e in r.events)
