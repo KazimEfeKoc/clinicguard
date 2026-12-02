@@ -462,7 +462,9 @@ def render_advisor(result, query: dict):
                   if o["report"].get("clinic_name") != result.report.get("clinic_name")]
         with st.spinner(t("Thinking…")):
             try:
-                reply = answer(q, result.report, result.risk, st.session_state.chat, query["provider"], others)
+                extra = {"lang": st.session_state.get("lang", "en")} if "lang" in inspect.signature(answer).parameters else {}
+                reply = answer(q, result.report, result.risk, st.session_state.chat, query["provider"], others,
+                               **extra)
             except Exception as e:  # keep the report on screen even if the model call fails
                 reply = t("The advisor is unavailable right now ({err}).", err=type(e).__name__)
         st.chat_message("assistant").markdown(reply)
