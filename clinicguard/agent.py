@@ -9,7 +9,7 @@ from openai import BadRequestError, OpenAI
 
 from . import config
 from .scoring import score
-from .store import REQUIRED_CHECKS, Store
+from .store import REQUIRED_CHECKS, Store, entity_key
 from .tavily_client import Tavily
 from .tools import TOOLS
 
@@ -94,20 +94,34 @@ def _save(cache: Store, target: str, procedure: str, report: dict, res: RunResul
         emit(f"Could not save evidence: {type(e).__name__}: {e}")
 
 
-def _registry_hits(target: str) -> list[dict]:
+def _registry_scope(location: str) -> tuple[bool, str | None]:
+    """The registry is Turkish: use it only when the location is empty or names Turkey. Returns (use, city)."""
+    if not location.strip():
+        return True, None
+    parts = [entity_key(x) for x in location.split(",") if entity_key(x)]
+    if not any(w in ("turkey", "turkiye") for part in parts for w in part.split()):
+        return False, None
+    city = parts[0] if len(parts) > 1 and parts[0] not in ("turkey", "turkiye") else None
+    return True, city
+
+
+def _registry_hits(target: str, city: str | None = None) -> list[dict]:
     """Ministry of Health registry lookup (layer A). No database or any error: no hits, silently."""
     try:
         from . import registries
         if not Path(registries.DB_PATH).exists():
             return []
-        return registries.lookup(target)
+        return registries.lookup(target, city)
     except Exception:
         return []
 
 
-def _registry_finding(target: str) -> dict | None:
+def _registry_finding(target: str, location: str = "") -> dict | None:
     """CONTRACT rule for callers: verify only when exactly one entry scores 1.0; anything else changes nothing."""
-    exact = [h for h in _registry_hits(target) if h.get("score") == 1.0]
+    use, city = _registry_scope(location)
+    if not use:
+        return None
+    exact = [h for h in _registry_hits(target, city) if h.get("score") == 1.0]
     if len(exact) != 1:
         return None
     h = exact[0]
@@ -134,9 +148,10 @@ def _finalise(findings: list[dict], seen_urls: set[str]) -> list[dict]:
 def run(target: str, procedure: str, provider_name: str = "nebius",
         on_event: Callable[[str], None] | None = None,
         client: OpenAI | None = None, tavily: Tavily | None = None,
-        use_cache: bool = True, store: Store | None = None) -> RunResult:
+        use_cache: bool = True, store: Store | None = None, location: str = "") -> RunResult:
     """Investigate a clinic. With use_cache, fresh findings from the evidence store are reused and only
-    missing or expired checks are researched. The benchmark passes use_cache=False for a fair comparison."""
+    missing or expired checks are researched. The benchmark passes use_cache=False for a fair comparison.
+    `location` ("Istanbul, Turkey") goes to the model and scopes the registry; the cache key stays the name."""
     prov = config.provider(provider_name)
     res = RunResult(provider=prov.name, model=prov.model)
     start = time.perf_counter()
@@ -153,7 +168,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     if res.cached_checks:
         emit(f"Reusing recent evidence for: {', '.join(res.cached_checks)}")
     # registry (layer A): a single exact Ministry of Health match settles clinic_license without the model
-    reg = _registry_finding(target) if "clinic_license" not in res.cached_checks else None
+    reg = _registry_finding(target, location) if "clinic_license" not in res.cached_checks else None
     if reg:
         emit("Ministry of Health registry: clinic_license verified")
         cached = cached + [reg]
@@ -180,6 +195,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": f"Clinic / surgeon: {target}\nProcedure: {procedure}"
+                                    + (f"\nLocation: {location}" if location.strip() else "")
                                     + (_cache_note(cached, todo) if cached else "")},
     ]
     cached_set = {f["check"] for f in cached}

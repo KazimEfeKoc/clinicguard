@@ -36,8 +36,12 @@ A report is `{clinic_name, surgeon_name?, procedure, summary, findings[], questi
 
 ```python
 run(target, procedure, provider_name="nebius", on_event=None, client=None, tavily=None,
-    use_cache=True, store=None) -> RunResult
+    use_cache=True, store=None, location="") -> RunResult
 ```
+
+`location` ("Istanbul, Turkey") is passed to the model and scopes the Turkish registry: the registry is
+consulted only when `location` is empty or names Turkey/Türkiye, with its first part as `city`. The cache
+key stays the clinic name.
 
 `RunResult`: `provider, model, report, risk, events, prompt_tokens, completion_tokens, cost_usd,
 latency_s, steps, grounded_ratio, cached_checks, error`. `risk` is `scoring.score(report)`:
