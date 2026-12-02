@@ -45,5 +45,5 @@ def provider(name: str) -> Provider:
 
 PROVIDERS = ("nebius", "baseline")
 TAVILY_API_KEY = _env("TAVILY_API_KEY")
-MAX_STEPS = int(_env("MAX_STEPS", "14") or 14)
+MAX_STEPS = int(_env("MAX_STEPS", "18") or 18)
 DB_PATH = _env("CLINICGUARD_DB") or str(Path(__file__).resolve().parents[1] / "data" / "clinicguard.db")

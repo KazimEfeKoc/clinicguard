@@ -253,7 +253,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
         if missing := prov.missing():
             res.error = "Missing settings in .env: " + ", ".join(missing)
             return res
-        client = OpenAI(base_url=prov.base_url, api_key=prov.api_key)
+        client = OpenAI(base_url=prov.base_url, api_key=prov.api_key, max_retries=5)  # backs off on 429
     tavily = tavily or Tavily(config.TAVILY_API_KEY)
 
     messages = [
@@ -269,21 +269,29 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     complaint_searched = False
     sampling = {"temperature": 0.2}
 
-    def complete():
+    submit_only = [t for t in TOOLS if t["function"]["name"] == "submit_report"]
+
+    def complete(final: bool = False):
         nonlocal sampling
         try:
+            # on the last steps only submit_report is offered, so a long investigation still ends in a report
             return client.chat.completions.create(
-                model=prov.model, messages=messages, tools=TOOLS, tool_choice="auto", **sampling)
+                model=prov.model, messages=messages, tools=submit_only if final else TOOLS, tool_choice="auto",
+                **sampling)
         except BadRequestError as e:
             if sampling and "temperature" in str(e):  # some reasoning models only accept the default
                 sampling = {}
-                return complete()
+                return complete(final)
             raise
 
     try:
         for step in range(config.MAX_STEPS):
             res.steps = step + 1
-            resp = complete()
+            final = step >= config.MAX_STEPS - 2
+            if final and step == config.MAX_STEPS - 2:
+                messages.append({"role": "user", "content": "Step limit reached. Stop researching and call "
+                                 "submit_report now with the evidence you have; mark anything unverified not_found."})
+            resp = complete(final)
             if resp.usage:
                 res.prompt_tokens += resp.usage.prompt_tokens
                 res.completion_tokens += resp.usage.completion_tokens
@@ -314,14 +322,24 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                     emit(f"Searching: {args.get('query')}")
                     complaint_searched |= bool(COMPLAINT_WORDS.search(args.get("query") or "")) or any(
                         s in d for d in (args.get("include_domains") or []) for s in COMPLAINT_SITES)
-                    hits = tavily.search(args.get("query", ""), include_domains=args.get("include_domains"))
-                    seen_urls.update(_norm(h["url"]) for h in hits)
+                    try:
+                        hits = tavily.search(args.get("query", ""), include_domains=args.get("include_domains"))
+                    except Exception as e:  # a failed search must not end the whole check
+                        emit(f"Search unavailable ({type(e).__name__}); continuing")
+                        hits = {"error": "search unavailable right now; use other results or mark not_found"}
+                    if isinstance(hits, list):
+                        seen_urls.update(_norm(h["url"]) for h in hits)
                     output = hits
                 elif name == "read_page":
                     urls = (args.get("urls") or [])[:3]
                     emit(f"Reading: {', '.join(urls)}")
-                    pages = tavily.extract(urls)
-                    seen_urls.update(_norm(p["url"]) for p in pages)
+                    try:
+                        pages = tavily.extract(urls)
+                    except Exception as e:
+                        emit(f"Page read unavailable ({type(e).__name__}); continuing")
+                        pages = {"error": "page could not be read; do not cite it"}
+                    if isinstance(pages, list):
+                        seen_urls.update(_norm(p["url"]) for p in pages)
                     output = pages
                 elif name == "submit_report":
                     own = [f for f in args.get("findings", []) if f.get("check") not in cached_set]
