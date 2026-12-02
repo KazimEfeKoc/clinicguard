@@ -375,3 +375,16 @@ def test_last_steps_offer_only_submit_report(monkeypatch):
     r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily(), use_cache=False)
     assert r.report is not None and r.error is None
     assert seen_tools[0] != ["submit_report"] and seen_tools[2] == ["submit_report"]
+
+
+def test_complaints_marked_verified_become_a_low_concern():
+    sik = "https://www.sikayetvar.com/acibadem/maslak"
+    found = {"check": "reviews", "status": "verified", "source_urls": [sik],
+             "detail": "Şikayetvar lists multiple patient grievances, indicating a pattern of complaints."}
+    clean = {"check": "reviews", "status": "verified", "source_urls": [sik],
+             "detail": "No significant complaints were found on Şikayetvar."}
+    other = {"check": "reviews", "status": "verified", "source_urls": ["https://trustpilot.example"],
+             "detail": "Some complaints on a review site."}
+    out = agent._flag_complaint_patterns([found, clean, other])
+    assert (out[0]["status"], out[0]["severity"]) == ("concern", "low")
+    assert out[1]["status"] == "verified" and out[2]["status"] == "verified"

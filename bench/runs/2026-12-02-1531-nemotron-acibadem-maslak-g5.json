@@ -1,0 +1,125 @@
+{
+ "result": {
+  "provider": "nebius",
+  "model": "nvidia/nemotron-3-super-120b-a12b",
+  "steps": 6,
+  "latency_s": 20.79,
+  "prompt_tokens": 25457,
+  "completion_tokens": 2871,
+  "cost_usd": 0.010221,
+  "grounded_ratio": 1.0,
+  "risk": {
+   "points": 65,
+   "light": "yellow",
+   "reasons": [
+    "reviews: low concern",
+    "surgeon_credentials: no evidence found"
+   ]
+  },
+  "error": null,
+  "searches": 5,
+  "reads": 0,
+  "findings": [
+   [
+    "accreditation",
+    "verified",
+    null,
+    2
+   ],
+   [
+    "malpractice_news",
+    "not_found",
+    null,
+    0
+   ],
+   [
+    "reviews",
+    "concern",
+    "low",
+    2
+   ],
+   [
+    "pricing",
+    "verified",
+    null,
+    3
+   ],
+   [
+    "clinic_license",
+    "verified",
+    null,
+    1
+   ],
+   [
+    "surgeon_credentials",
+    "not_found",
+    null,
+    0
+   ]
+  ],
+  "max_steps": 14,
+  "tavily_mode": "keyless"
+ },
+ "report": {
+  "clinic_name": "Acibadem Maslak Hospital",
+  "procedure": "Rhinoplasty",
+  "summary": "Acibadem Maslak Hospital holds JCI accreditation and is licensed for international health tourism in Turkey. No surgeon was named, so surgeon credentials remain unverified. The hospital's rhinoplasty price of €3,600 falls within the typical Turkish market range, and while some patient complaints appear on local platforms, no malpractice lawsuits were found in the searched sources.",
+  "findings": [
+   {
+    "check": "accreditation",
+    "status": "verified",
+    "detail": "Acibadem Maslak Hospital holds Joint Commission International (JCI) accreditation, confirming adherence to international healthcare quality and patient safety standards.",
+    "source_urls": [
+     "https://www.acibadem.com.tr/en/hospital/maslak-hospital",
+     "https://medicurebridge.com/en/hospital/acibadem-maslak-hospital"
+    ]
+   },
+   {
+    "check": "malpractice_news",
+    "status": "not_found",
+    "detail": "No records of lawsuits, regulator actions, or adverse events involving Acibadem Maslak Hospital were located in the searched English and Turkish sources.",
+    "source_urls": []
+   },
+   {
+    "check": "reviews",
+    "status": "concern",
+    "severity": "low",
+    "detail": "Multiple complaints appear on the Turkish complaint platform Şikayetvar, including a medication error (adult collagen prescribed to a 9‑month‑old) and administrative delays concerning surgery scheduling and bank authorization.",
+    "source_urls": [
+     "https://www.sikayetvar.com/acibadem-hastanesi/acibadem-maslak-hastanesinde-is-bankasi-provizyon-onayi-gecikmesi-ve-ameliyat-tarihinin-belirsizligi",
+     "https://www.sikayetvar.com/acibadem-hastanesi/maslak-acibadem-hastanesi"
+    ]
+   },
+   {
+    "check": "pricing",
+    "status": "verified",
+    "detail": "The hospital lists rhinoplasty from €3,600 (treatment only) on Flymedi, which lies within the typical Turkish market range of approximately €3,000–€7,000 for the procedure as reported by multiple cost guides.",
+    "source_urls": [
+     "https://flymedi.com/acibadem-maslak-hospital/43?tId=300",
+     "https://www.seckinulusoy.com/en/how-much-nose-job-cost",
+     "https://clinicarts.com/rhinoplasty-cost-turkey"
+    ]
+   },
+   {
+    "check": "clinic_license",
+    "status": "verified",
+    "source_urls": [
+     "https://shgmturizmdb.saglik.gov.tr/TR-94834/yetkili-hastaneler.html"
+    ],
+    "detail": "Listed by the Turkish Ministry of Health as holding an international health tourism authorisation: Özel Acıbadem Maslak Hastanesi (İstanbul)."
+   },
+   {
+    "check": "surgeon_credentials",
+    "status": "not_found",
+    "source_urls": [],
+    "detail": "No surgeon was named, so no surgeon could be checked. Ask the clinic which surgeon will operate, then check that surgeon."
+   }
+  ],
+  "questions_to_ask": [
+   "Which specific surgeon will perform my rhinoplasty, and what are their board certifications and society memberships?",
+   "Can you provide an itemised written quote for the rhinoplasty package, including hospital fees, anaesthesia, tests, and postoperative care?",
+   "How does the hospital handle and resolve patient complaints, and what is the process for addressing adverse events?",
+   "May I see the current JCI accreditation certificate or its validity period for Acibadem Maslak Hospital?"
+  ]
+ }
+}
