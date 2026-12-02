@@ -16,7 +16,7 @@ gpt-5.5 at $1.50 / $6.00 and was ignored.
 - Result: report accepted, **yellow, 65/100**
 - 12 model steps, 30 web searches, 4 page reads (EN + TR queries; Ministry of Health DB, JCI, ISAPS, TPRECD, Şikayetvar)
 - Latency **140 s**, tokens **434,811 in + 4,885 out**, grounded citations **100%**
-- Cost at the prices above: **$2.32** (same token count on Nemotron would be **$0.135**, ~17× cheaper; estimate, not yet measured)
+- Cost at the prices above: **$2.32** (same token count on Nemotron would be **$0.135**, ~17× cheaper; measured Nemotron cost is in Run 2)
 
 | Check | Status | Note |
 |---|---|---|
@@ -50,6 +50,35 @@ Input: `Acibadem Maslak Hospital`, `Rhinoplasty`.
   until T2 is measured.
 - Same verdict as run 1. The model reported `reviews` twice (one low concern, one not_found).
 
-## Run 2: Nemotron on Nebius
+## Run 2: Nemotron on Nebius, 2026-12-02
 
-_Pending: Nebius API key._
+Model `nvidia/nemotron-3-super-120b-a12b` on Nebius Token Factory. Input: `Acibadem Maslak Hospital`,
+`Rhinoplasty`. `use_cache=False`, `MAX_STEPS` 14, Tavily without a key. Raw JSON in `bench/runs/`.
+
+Smoke test (`bench/smoke_nebius.py`):
+- Chat: 0.7 s, 23 in + 32 out tokens
+- Tool call: 0.7 s, 431 in + 77 out tokens, correct `submit_check` arguments
+- Total cost **$0.000234**
+
+| Run | Model steps | Searches / reads | Latency | Tokens (in + out) | Cost | Verdict | Grounded citations |
+|---|---|---|---|---|---|---|---|
+| 1 (14:27, before fix) | 12 | 10 / 1 + registry | 44.2 s | 90,558 + 3,013 | $0.0299 | green 100 | 100% |
+| 2 (14:45, after fix) | 6 | 4 / 1 + registry | 16.9 s | 25,977 + 1,666 | $0.0093 | green 75 | 100% |
+| gpt-5.5 baseline (T1 run A) | 14 | 31 / 4 | 173 s | 349,494 + 4,764 | $1.89 | yellow 65 | 100% |
+
+Files: `2026-12-02-1427-nemotron-acibadem-maslak.json` (run 1),
+`2026-12-02-1445-nemotron-acibadem-maslak-after-fix.json` (run 2).
+
+- Run 1 named a surgeon, "Dr. Okan Acıcıbe", although the input named none. It also took reviews only from
+  aggregator sites. So green 100 was too generous.
+- PR #18 fixed this. Code now sets `surgeon_credentials` to `not_found` when no surgeon is named, and the
+  prompt requires a search on complaint platforms.
+- Run 2 reported `surgeon_credentials` as not_found and scored green 75.
+- Run 2 against the baseline: about 200x cheaper ($0.0093 vs $1.89), about 10x faster (16.9 s vs 173 s),
+  about 13x fewer tokens (27.6k vs 354k).
+
+Caveats:
+- One clinic and one run per model. Treat the ratios as a first signal, not a result.
+- The verdict differs: green 75 vs yellow 65. Nemotron found fewer complaints than gpt-5.5.
+- Nemotron runs used Tavily without a key; the baseline used a key. Search results may differ.
+- Nemotron prices come from public listings, not yet confirmed on the Token Factory dashboard.
