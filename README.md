@@ -32,7 +32,8 @@ Before: `python -m clinicguard.registries refresh` once, and an empty or fresh `
 1. **First check.** Enter `Acibadem Maslak Hospital`, city `Istanbul`, country `Turkey`, procedure
    `Rhinoplasty`, then *Run safety check*. The step chips move from saved evidence to search, reading,
    citation checking and scoring. *Ministry licence* is already verified from the government registry before
-   the model starts. Point at the cost and time: about $1.9 and 2-3 minutes on gpt-5.5.
+   the model starts. Point at the cost and time: about $0.01 and 20 s on Nemotron (Token Factory),
+   versus $1.89 and 173 s on gpt-5.5, same verdict.
 2. **Read the report.** Show the colour card (yellow 65), the check cards with their sources and the
    *Why this score* tab: each deducted point and the rule behind it. The model reports evidence; fixed code
    sets the colour.
@@ -52,6 +53,9 @@ Before: `python -m clinicguard.registries refresh` once, and an empty or fresh `
 3. First visit downloads the Ministry registry in the background (about a minute); the app works meanwhile.
 4. Public spend cap: `CLINICGUARD_DAILY_LIMIT` model-backed checks per day (default 50). Cached clinics and the
    sample report stay free. Operator settings (model, fresh check): add `?admin=1` to the URL.
+5. Access gate: set `CLINICGUARD_PASSWORD` in Secrets. Then a new check and the advisor ask for this shared
+   password; the sample report and clinics checked recently stay open to everyone. Five wrong tries pause
+   sign-in for a minute. With a password set, `?admin=1` works only after signing in.
 
 ## How it works
 - `clinicguard/agent.py`: tool-calling loop; the model chooses the checks, code enforces that every cited URL was really retrieved
