@@ -60,16 +60,27 @@ entity_key(name) -> str   # 'Acıbadem  Maslak' == 'acibadem maslak'
   min(TTL, 3) days, so misses are retried soon.
 - Database: `data/clinicguard.db` (git-ignored), override with `CLINICGUARD_DB`.
 
-## Registries: `clinicguard/registries.py` (layer A, planned, T3)
+## Registries: `clinicguard/registries.py` (layer A, T3)
 
 ```python
-refresh() -> dict[str, int]          # rows written per source
-lookup(name, city=None) -> list[RegistryEntry]
+refresh() -> dict[str, int]          # "source/category" -> rows stored
+lookup(name, city=None) -> list[RegistryEntry]   # best first, score >= 0.85, at most 5
 ```
 
-`RegistryEntry = {source, external_id, name, city, valid_until, url}`. `source` is one of `moh_health_tourism`,
-`jci`, `isaps`, `tprecd`. Database: `data/registries.db`, override with `CLINICGUARD_REGISTRY_DB`.
-A hit can become a `verified` finding whose `source_urls` is the entry's `url`.
+`RegistryEntry = {source, external_id, category, name, city, facility_type, address, phone, url, fetched_at,
+valid_until, score}`.
+- `source`: only `moh_health_tourism` today; `category` is `hospital`, `medical_center`, `private_practice`
+  or `other`. `valid_until` is always `None` (the ministry lists carry no dates). `url` is the stable ministry
+  page for that category, suitable as a citation.
+- JCI is not ingested (403 to automated access); `isaps` and `tprecd` are not checked yet.
+- Matching ignores generic words (Özel, Hastanesi, Hospital, Klinik, Dr., ...), Turkish letters and the
+  entry's own city. `score` 1.0 = same distinctive words; 0.85-0.99 = partial overlap or typo.
+- **Rule for callers (T5), agreed 2026-12-02:** only when exactly one hit scores 1.0 (after the optional
+  `city` filter) may it become a `verified` `clinic_license` finding citing its `url`. Lower-scored hits next
+  to it do not matter. A brand-only query ("Acıbadem") scores 1.0 on every branch, so it is ambiguous. A 0.85-0.99 hit is a
+  "possible match" note, never `verified`. Several hits, including several rows with the same name, are
+  ambiguous: ask for the branch or city. No hit is `not_found`, never a concern by itself.
+- Database: `data/registries.db`, override with `CLINICGUARD_REGISTRY_DB`.
 
 ## Advisor: planned, T4
 

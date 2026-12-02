@@ -15,6 +15,17 @@ copy .env.example .env   # then replace the placeholders
 - Offline tests: `.venv\Scripts\python -m pytest -q`
 - Benchmark (fill `bench/testset.csv` first): `.venv\Scripts\python -m bench.run_bench nebius baseline`
 
+## Refreshing registries
+Official lists are downloaded in bulk and looked up locally, without an LLM call (`clinicguard/registries.py`):
+```
+.venv\Scripts\python -m clinicguard.registries refresh          # weekly; about 4,600 facilities
+.venv\Scripts\python -m clinicguard.registries lookup "Acibadem Maslak Hospital"
+```
+- Source: Ministry of Health health tourism authorisation lists (hospitals, medical centres, private practices,
+  other facilities), four PDFs on shgmturizmdb.saglik.gov.tr. Private practices carry the doctor's name.
+- JCI is not downloaded: its site returns HTTP 403 to automated requests, so accreditation stays a web-search check.
+- A list that fails to download or parses too short keeps its previous rows.
+
 ## How it works
 - `clinicguard/agent.py`: tool-calling loop; the model chooses the checks, code enforces that every cited URL was really retrieved
 - `clinicguard/scoring.py`: deterministic risk score from the evidence
