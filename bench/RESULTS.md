@@ -50,6 +50,23 @@ Input: `Acibadem Maslak Hospital`, `Rhinoplasty`.
   until T2 is measured.
 - Same verdict as run 1. The model reported `reviews` twice (one low concern, one not_found).
 
+## Run 3: gpt-5.5 with registry + location, 2026-12-02 14:25
+
+`main` after T5 and `location` (PR #3, #6). Input `Acibadem Maslak Hospital`, location `Istanbul, Turkey`,
+`Rhinoplasty`, `use_cache=False`, Ministry registry loaded. Exported as the demo sample
+`clinicguard/sample_reports/acibadem-maslak-rhinoplasty.json`.
+
+| Run | Model steps | Latency | Tokens (in + out) | Cost | Grounded | Verdict |
+|---|---|---|---|---|---|---|
+| A, 13:10 (before T5) | 14 | 173 s | 349,494 + 4,764 | $1.89 | 100% | yellow 65 |
+| 3, 14:25 (registry + location) | 6 | 104 s | 95,403 + 4,383 | $0.61 | 100% | yellow 65 |
+
+- `clinic_license` came from the Ministry registry with no model call ("Özel Acıbadem Maslak Hastanesi").
+- Same verdict and reasons; −73% tokens, −68% cost, −40% latency. One run each, so part of the drop may be
+  run-to-run variance; the registry removed one whole check and the model finished in 6 steps instead of 14.
+- Wording to fix in the agent: the summary says "The evidence store already verifies ..." for the registry
+  finding, because the cache note treats it like stored evidence.
+
 ## Run 2: Nemotron on Nebius
 
 _Pending: Nebius API key._
