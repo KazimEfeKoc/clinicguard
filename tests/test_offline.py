@@ -173,7 +173,7 @@ _real_registry_hits = agent._registry_hits
 @pytest.fixture(autouse=True)
 def no_real_registry(monkeypatch):
     """Keep every test hermetic: never read a local data/registries.db."""
-    monkeypatch.setattr(agent, "_registry_hits", lambda target: [])
+    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None: [])
 
 
 def reg_hit(name="Özel X Hastanesi", score=1.0):
@@ -181,7 +181,7 @@ def reg_hit(name="Özel X Hastanesi", score=1.0):
 
 
 def fake_registry(monkeypatch, hits):
-    monkeypatch.setattr(agent, "_registry_hits", lambda target: hits)
+    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None: hits)
 
 
 def license_findings(r):
@@ -239,3 +239,21 @@ def test_not_found_next_to_real_evidence_is_dropped():
         {"check": "pricing", "status": "not_found", "detail": "b", "source_urls": []}]}
     r, _ = investigate(report=dup, use_cache=False)
     assert [(f["check"], f["status"]) for f in r.report["findings"]] == [("reviews", "concern"), ("pricing", "not_found")]
+
+
+# --- location: goes to the model, scopes the Turkish registry, never changes the cache key ---
+
+def test_location_reaches_the_model_and_keeps_the_cache_key():
+    r, client = investigate(location="Istanbul, Turkey")
+    assert "Location: Istanbul, Turkey" in client.calls[0][1]["content"]
+    again = agent.run("X", "Rhinoplasty", client=FakeClient([]), tavily=FakeTavily(), location="Istanbul, Turkey")
+    assert again.steps == 0 and again.cached_checks  # same name, served from the store
+
+
+def test_registry_only_for_turkey_and_with_the_city(monkeypatch):
+    calls = []
+    monkeypatch.setattr(agent, "_registry_hits", lambda target, city=None: calls.append(city) or [reg_hit()])
+    assert agent._registry_finding("X", "Budapest, Hungary") is None and calls == []
+    assert agent._registry_finding("X", "İstanbul, Türkiye")["status"] == "verified" and calls == ["istanbul"]
+    assert agent._registry_finding("X", "Turkey") and calls[-1] is None
+    assert agent._registry_finding("X", "") and calls[-1] is None
