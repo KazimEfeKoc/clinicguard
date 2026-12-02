@@ -68,3 +68,18 @@ def test_recent_reports_lists_newest_per_clinic(tmp_path):
     store.save("B", "Hair transplant", {"summary": "b"}, {}, [], now=3)
     recent = store.recent_reports("Rhinoplasty")
     assert [(r["target"], r["report"]["summary"]) for r in recent] == [("A", "new")]
+
+
+def test_advisor_answers_in_the_ui_language():
+    seen = {}
+
+    def create(**kw):
+        seen.update(kw)
+        return NS(choices=[NS(message=NS(content="Ruhsat doğrulandı."))])
+
+    client = NS(chat=NS(completions=NS(create=create)))
+    answer("Ruhsatı var mı?", REPORT, RISK, [], "baseline", client=client, lang="tr")
+    system = " ".join(m["content"] for m in seen["messages"] if m["role"] == "system")
+    assert "answer in Turkish" in system
+    answer("Is it licensed?", REPORT, RISK, [], "baseline", client=client)
+    assert not any("answer in" in m["content"] for m in seen["messages"] if m["role"] == "system")
