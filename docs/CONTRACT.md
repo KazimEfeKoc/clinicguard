@@ -73,11 +73,13 @@ valid_until, score}`.
   or `other`. `valid_until` is always `None` (the ministry lists carry no dates). `url` is the stable ministry
   page for that category, suitable as a citation.
 - JCI is not ingested (403 to automated access); `isaps` and `tprecd` are not checked yet.
-- Matching ignores generic words (Özel, Hastanesi, Hospital, Klinik, Dr., ...) and Turkish letters.
-  `score` 1.0 = same distinctive words.
-- **Rule for callers (T5):** only one hit, or one clearly best hit, may become a `verified` `clinic_license`
-  finding citing its `url`. Several different hits (for example a brand-only query like "Acıbadem") are
-  ambiguous: ask for the branch, do not verify. No hit is `not_found`, never a concern by itself.
+- Matching ignores generic words (Özel, Hastanesi, Hospital, Klinik, Dr., ...), Turkish letters and the
+  entry's own city. `score` 1.0 = same distinctive words; 0.85-0.99 = partial overlap or typo.
+- **Rule for callers (T5), agreed 2026-12-02:** only when exactly one hit scores 1.0 (after the optional
+  `city` filter) may it become a `verified` `clinic_license` finding citing its `url`. Lower-scored hits next
+  to it do not matter. A brand-only query ("Acıbadem") scores 1.0 on every branch, so it is ambiguous. A 0.85-0.99 hit is a
+  "possible match" note, never `verified`. Several hits, including several rows with the same name, are
+  ambiguous: ask for the branch or city. No hit is `not_found`, never a concern by itself.
 - Database: `data/registries.db`, override with `CLINICGUARD_REGISTRY_DB`.
 
 ## Advisor: planned, T4

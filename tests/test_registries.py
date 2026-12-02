@@ -38,11 +38,17 @@ def test_parse_skips_title_and_header_and_joins_wrapped_cells():
     assert entries[0]["external_id"] == parse_moh_rows(PDF_ROWS, "hospital", URL, 99)[0]["external_id"]
 
 
-def test_lookup_exact_and_with_extra_words(reg):
+def test_lookup_exact_and_with_city_in_the_name(reg):
     for q in ("Acibadem Maslak Hospital", "Acıbadem Maslak Hospital, Istanbul"):
         hits = reg.lookup(q)
         assert len(hits) == 1 and hits[0]["name"] == "Özel Acıbadem Maslak Hastanesi"
+        assert hits[0]["score"] == 1.0  # the entry's own city is not an extra word
         assert hits[0]["url"] == URL and hits[0]["valid_until"] is None
+
+
+def test_partial_and_typo_matches_score_below_one(reg):
+    assert reg.lookup("Acibadem Maslk")[0]["score"] < 1.0
+    assert reg.lookup("Elif")[0]["score"] < 1.0  # one shared word of 'Elif Genç' is only a possible match
 
 
 def test_lookup_tolerates_typos(reg):
@@ -55,7 +61,9 @@ def test_lone_shared_brand_word_is_not_a_match(reg):
 
 
 def test_brand_only_query_is_ambiguous(reg):
-    assert len(reg.lookup("Acıbadem")) == 3  # caller must not treat several different hits as verified
+    hits = reg.lookup("Acıbadem")
+    assert len(hits) == 3 and sum(h["score"] == 1.0 for h in hits) > 1  # several 1.0 hits: not verifiable
+    assert [h["name"] for h in reg.lookup("Acıbadem", city="Adana")] == ["Özel Acıbadem Adana Hastanesi"]
 
 
 def test_city_filter_handles_dotted_i(reg):

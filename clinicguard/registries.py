@@ -135,7 +135,8 @@ class Registry:
                              (source, category)).fetchone()[0]
 
     def lookup(self, name: str, city: str | None = None, min_score: float = 0.85, limit: int = 5) -> list[dict]:
-        """Entries whose distinctive words match the name. Score 1.0 = same words; partial overlaps rank lower."""
+        """Entries whose distinctive words match the name. Score 1.0 = same distinctive words (the entry's
+        city ignored); a partial overlap or a typo scores 0.85-0.99 and is only a possible match."""
         q = match_key(name)
         if not q:
             return []
@@ -148,10 +149,18 @@ class Registry:
                 if not key or (city_key and entity_key(row["city"] or "") != city_key):
                     continue
                 kw = set(key.split())
+                # the entry's own city is not a distinguishing word on either side:
+                # 'Acibadem Maslak Hospital Istanbul' == 'Acıbadem Maslak', 'Medipol Istanbul' == 'İstanbul Medipol'
+                cw = set(entity_key(row["city"] or "").split())
+                qw_c, kw_c = qw - cw, kw - cw
+                if qw_c and kw_c:
+                    qw_r, kw_r = qw_c, kw_c
+                else:
+                    qw_r, kw_r = qw, kw
                 # all query words in the entry, or an entry of 2+ distinctive words fully named in the query
                 # ('Acibadem Maslak Hospital Istanbul' -> 'Acıbadem Maslak'); a lone shared brand word is not enough
-                if qw <= kw or (len(kw) >= 2 and kw <= qw):
-                    score = len(qw & kw) / len(qw | kw) * 0.15 + 0.85
+                if qw_r <= kw_r or (len(kw_r) >= 2 and kw_r <= qw_r):
+                    score = len(qw_r & kw_r) / len(qw_r | kw_r) * 0.15 + 0.85
                 else:
                     score = SequenceMatcher(None, q, key).ratio()
                 if score >= min_score:
