@@ -74,9 +74,9 @@ def test_shared_link_prefills_form_and_country_note(tmp_path, monkeypatch):
     assert not at.exception
     assert at.text_input(key="f_name").value == "Memorial Sisli"
     assert at.selectbox(key="f_procedure").value == "Facelift"
-    assert any("Government registry connected" in c.value for c in at.caption)
+    assert any("Government registry connected" in m.value for m in at.markdown)
     at.selectbox(key="f_country").select("Hungary").run()
-    assert any("No government registry connected for Hungary" in c.value for c in at.caption)
+    assert any("No government registry connected for Hungary" in m.value for m in at.markdown)
 
 
 def test_recent_check_reopens_from_saved_evidence(tmp_path, monkeypatch):
@@ -91,3 +91,32 @@ def test_recent_check_reopens_from_saved_evidence(tmp_path, monkeypatch):
     at.button(key="recent-Old Clinic-Rhinoplasty").click().run()
     assert not at.exception
     assert calls and calls[0][:2] == ("Old Clinic", "Rhinoplasty") and calls[0][2]["use_cache"] is True
+
+
+def test_end_user_page_has_no_model_picker_unless_admin(tmp_path, monkeypatch):
+    at = _app(tmp_path, monkeypatch).run()
+    assert not at.exception and len(at.radio) == 0 and len(at.sidebar) == 0
+    page = " ".join(m.value for m in at.markdown)
+    assert "How it works" in page and "What the colours mean" in page and "Methodology" in page
+    at2 = _app(tmp_path, monkeypatch)
+    at2.query_params["admin"] = "1"
+    at2.run()
+    assert len(at2.radio) == 1  # operator settings only behind ?admin=1
+
+
+def test_palette_contrast_with_white_text():
+    def lum(hex_):
+        rgb = [int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    for colour in ("#1a7f4b", "#8a5a00", "#b42318", "#0b2540", "#1d5a87", "#5f6b7a"):
+        assert (1.05) / (lum(colour) + 0.05) >= 4.5, colour  # WCAG AA for white text (G7)
+
+
+def test_every_input_and_button_is_labelled(tmp_path, monkeypatch):
+    """G7: screen readers get a name for every control on the landing page and the report page."""
+    (tmp_path / "s.json").write_text(json.dumps(SAMPLE), encoding="utf-8")
+    at = _app(tmp_path, monkeypatch).run()
+    at.button(key="sample-s").click().run()
+    controls = [*at.text_input, *at.selectbox, *at.button, *at.checkbox]
+    assert controls and all((c.label or "").strip() for c in controls)
