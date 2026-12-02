@@ -2,8 +2,17 @@
 import json
 from types import SimpleNamespace as NS
 
+import pytest
+
 from clinicguard import agent, config
 from clinicguard.scoring import score
+from clinicguard.store import DAY, REQUIRED_CHECKS, Store, entity_key
+
+
+@pytest.fixture(autouse=True)
+def temp_db(tmp_path, monkeypatch):
+    """Never touch the real evidence store from tests."""
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "test.db"))
 
 
 def call(id_, name, args):
@@ -18,7 +27,12 @@ def reply(*tool_calls):
 class FakeClient:
     def __init__(self, script):
         self.script = iter(script)
-        self.chat = NS(completions=NS(create=lambda **kw: next(self.script)))
+        self.calls = []
+        self.chat = NS(completions=NS(create=self._create))
+
+    def _create(self, **kw):
+        self.calls.append([dict(m) for m in kw["messages"]])
+        return next(self.script)
 
 
 class FakeTavily:
@@ -61,3 +75,71 @@ def test_missing_keys_reported():
 def test_scoring_rules():
     assert score({"findings": [{"check": "malpractice_news", "status": "concern", "severity": "high"}]})["light"] == "red"
     assert score({"findings": []})["light"] == "yellow"  # both core checks missing: 100 - 50
+
+
+URL = "https://registry.example/surgeon"
+
+
+def full_report(url=URL, checks=REQUIRED_CHECKS):
+    return {"clinic_name": "X", "procedure": "Rhinoplasty", "summary": "first summary",
+            "findings": [{"check": c, "status": "verified", "detail": c, "source_urls": [url]} for c in checks]}
+
+
+def investigate(target="X", procedure="Rhinoplasty", report=None, **kw):
+    client = FakeClient([reply(call("1", "web_search", {"query": "q"})),
+                         reply(call("2", "submit_report", report or full_report()))])
+    return agent.run(target, procedure, client=client, tavily=FakeTavily(), **kw), client
+
+
+def test_entity_key_normalises_turkish_names():
+    assert entity_key("Acıbadem  Maslak") == entity_key("ACIBADEM maslak!") == "acibadem maslak"
+
+
+def test_repeat_query_is_served_from_store_without_model_calls():
+    first, _ = investigate()
+    assert first.cached_checks == []
+    second = agent.run("x ", "Rhinoplasty", client=FakeClient([]), tavily=FakeTavily())
+    assert second.error is None and second.steps == 0 and second.prompt_tokens == 0
+    assert second.cached_checks == sorted(REQUIRED_CHECKS)
+    assert second.report["summary"] == "first summary" and second.risk == first.risk
+
+
+def test_partial_cache_only_investigates_missing_checks():
+    investigate(report=full_report(checks=["clinic_license", "accreditation"]))
+    # the model re-reports clinic_license as a concern; the cached finding must win
+    r, client = investigate(report=full_report(checks=REQUIRED_CHECKS) | {"findings": [
+        {"check": c, "status": "concern" if c == "clinic_license" else "verified", "severity": "high",
+         "detail": c, "source_urls": [URL]} for c in REQUIRED_CHECKS]})
+    prompt = client.calls[0][1]["content"]
+    assert "Investigate only: surgeon_credentials, malpractice_news, reviews, pricing" in prompt
+    lic = [f for f in r.report["findings"] if f["check"] == "clinic_license"]
+    assert lic == [{"check": "clinic_license", "status": "verified", "detail": "clinic_license", "source_urls": [URL]}]
+    assert r.cached_checks == ["accreditation", "clinic_license"]
+
+
+def test_expired_evidence_is_ignored(tmp_path):
+    store = Store(tmp_path / "s.db")
+    store.save("X", "Rhinoplasty", {}, {}, [{"check": "malpractice_news", "status": "verified", "source_urls": [URL]},
+                                            {"check": "accreditation", "status": "verified", "source_urls": [URL]}],
+               now=0)
+    fresh = store.fresh_findings("X", "Rhinoplasty", now=8 * DAY)  # news TTL 7 days, accreditation 90
+    assert [f["check"] for f in fresh] == ["accreditation"]
+
+
+def test_pricing_is_scoped_to_procedure(tmp_path):
+    store = Store(tmp_path / "s.db")
+    store.save("X", "Rhinoplasty", {}, {}, [{"check": "pricing", "status": "verified", "source_urls": [URL]}])
+    assert store.fresh_findings("X", "Rhinoplasty") and not store.fresh_findings("X", "Hair transplant")
+
+
+def test_ungrounded_findings_are_not_stored():
+    bad = full_report(url="https://made-up.example")
+    client = FakeClient([reply(call(str(i), "submit_report", bad)) for i in range(3)])
+    r = agent.run("X", "Rhinoplasty", client=client, tavily=FakeTavily())
+    assert r.report and r.grounded_ratio == 0.0  # accepted after repairs ran out
+    assert Store(config.DB_PATH).fresh_findings("X", "Rhinoplasty") == []
+
+
+def test_cache_off_neither_reads_nor_writes(tmp_path):
+    investigate(use_cache=False)
+    assert not (tmp_path / "test.db").exists()

@@ -8,6 +8,7 @@ from openai import BadRequestError, OpenAI
 
 from . import config
 from .scoring import score
+from .store import REQUIRED_CHECKS, Store
 from .tavily_client import Tavily
 from .tools import TOOLS
 
@@ -47,6 +48,7 @@ class RunResult:
     latency_s: float = 0.0
     steps: int = 0
     grounded_ratio: float | None = None
+    cached_checks: list[str] = field(default_factory=list)
     error: str | None = None
 
 
@@ -70,16 +72,60 @@ def grounding_problems(report: dict, seen_urls: set[str]) -> tuple[list[str], fl
     return problems, (grounded / cited if cited else None)
 
 
+def _cache_note(cached: list[dict], todo: list[str]) -> str:
+    known = [{k: f[k] for k in ("check", "status", "severity", "detail") if k in f} for f in cached]
+    return ("\n\nThe evidence store already holds recent, source-verified findings for these checks:\n"
+            + json.dumps(known, ensure_ascii=False)
+            + "\nDo not re-investigate them and do not include them in your report's findings; they are "
+              "merged in automatically. Do take them into account in your summary.\n"
+              f"Investigate only: {', '.join(todo)}.")
+
+
+def _save(cache: Store, target: str, procedure: str, report: dict, res: RunResult,
+          new_findings: list[dict], seen_urls: set[str], emit: Callable[[str], None]) -> None:
+    """Store only findings whose every citation was really retrieved, so the cache never launders a bad URL."""
+    grounded = [f for f in new_findings
+                if all(_norm(u) in seen_urls for u in f.get("source_urls") or [])
+                and (f.get("source_urls") or f.get("status") == "not_found")]
+    try:
+        cache.save(target, procedure, report, res.risk, grounded, res.provider, res.model)
+    except Exception as e:  # a cache failure must never cost the patient their report
+        emit(f"Could not save evidence: {type(e).__name__}: {e}")
+
+
 def run(target: str, procedure: str, provider_name: str = "nebius",
         on_event: Callable[[str], None] | None = None,
-        client: OpenAI | None = None, tavily: Tavily | None = None) -> RunResult:
+        client: OpenAI | None = None, tavily: Tavily | None = None,
+        use_cache: bool = True, store: Store | None = None) -> RunResult:
+    """Investigate a clinic. With use_cache, fresh findings from the evidence store are reused and only
+    missing or expired checks are researched. The benchmark passes use_cache=False for a fair comparison."""
     prov = config.provider(provider_name)
     res = RunResult(provider=prov.name, model=prov.model)
+    start = time.perf_counter()
 
     def emit(msg: str):
         res.events.append(msg)
         if on_event:
             on_event(msg)
+
+    cache = (store or Store(config.DB_PATH)) if use_cache else None
+    cached = [{k: v for k, v in f.items() if k != "retrieved_at"}
+              for f in (cache.fresh_findings(target, procedure) if cache else [])]
+    res.cached_checks = sorted({f["check"] for f in cached})
+    todo = [c for c in REQUIRED_CHECKS if c not in res.cached_checks]
+    if res.cached_checks:
+        emit(f"Reusing recent evidence for: {', '.join(res.cached_checks)}")
+
+    if cached and not todo:  # everything is fresh: no model call, no search
+        prev = cache.latest_report(target) or {}
+        res.report = {"clinic_name": prev.get("clinic_name", target), "surgeon_name": prev.get("surgeon_name", ""),
+                      "procedure": procedure, "summary": prev.get("summary", ""), "findings": cached,
+                      "questions_to_ask": prev.get("questions_to_ask", [])}
+        res.risk = score(res.report)
+        res.grounded_ratio = 1.0 if any(f["source_urls"] for f in cached) else None
+        emit("All checks are fresh in the evidence store; report built without new research")
+        res.latency_s = round(time.perf_counter() - start, 2)
+        return res
 
     if client is None:
         if missing := prov.missing():
@@ -90,12 +136,14 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Clinic / surgeon: {target}\nProcedure: {procedure}"},
+        {"role": "user", "content": f"Clinic / surgeon: {target}\nProcedure: {procedure}"
+                                    + (_cache_note(cached, todo) if cached else "")},
     ]
-    seen_urls: set[str] = set()
+    cached_set = set(res.cached_checks)
+    # cached findings were grounded when stored, so their URLs count as retrieved
+    seen_urls: set[str] = {_norm(u) for f in cached for u in f["source_urls"]}
     repairs = 0
     sampling = {"temperature": 0.2}
-    start = time.perf_counter()
 
     def complete():
         nonlocal sampling
@@ -150,6 +198,8 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                     seen_urls.update(_norm(p["url"]) for p in pages)
                     output = pages
                 elif name == "submit_report":
+                    own = [f for f in args.get("findings", []) if f.get("check") not in cached_set]
+                    args = {**args, "findings": own + cached}
                     problems, ratio = grounding_problems(args, seen_urls)
                     if problems and repairs < MAX_REPAIRS:
                         repairs += 1
@@ -161,6 +211,8 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                         res.report, res.grounded_ratio = args, ratio
                         res.risk = score(args)
                         emit("Report accepted")
+                        if cache:
+                            _save(cache, target, procedure, args, res, own, seen_urls, emit)
                         output = {"ok": True}
                 elif name != "_invalid":
                     output = {"error": f"unknown tool {name}"}
