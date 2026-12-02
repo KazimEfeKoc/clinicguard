@@ -8,10 +8,10 @@ Status: `todo` → `in progress` → `review` (PR open) → `done` (merged).
 
 | ID | Task | Owner | Branch / PR | Depends on | Touches | Status |
 |---|---|---|---|---|---|---|
-| T1 | SQLite evidence store + TTL cache | Berat | `feat/evidence-store` (review: Efe) | | `store.py`, `agent.py`, `config.py`, `app.py`, `bench/run_bench.py`, `tests/test_offline.py` | review |
+| T1 | SQLite evidence store + TTL cache | Berat | PR #1 merged | | `store.py`, `agent.py`, `config.py`, `app.py`, `bench/run_bench.py`, `tests/test_offline.py` | done |
 | T2 | Parallel sub-agents per check + cheap-model page summaries | Efe | `feat/parallel-checks` | T1 | `agent.py`, `tools.py`, new `subagents.py` | todo |
 | T3 | Registry bulk download (Ministry of Health, JCI) | Berat | `feat/registries` | | new `registries.py`, new `tests/test_registries.py`, `README.md` | todo |
-| T4 | Advisor chat layer (`explain_score`, `compare` first) | Berat | `feat/advisor` | T1 | new `advisor.py`, `app.py` | todo |
+| T4 | Advisor lite: "why this colour" + compare (chat later) | Berat | `feat/advisor` (review: Efe) | T1 | new `advisor.py`, new `tests/test_advisor.py`, `app.py` | review |
 | T5 | Wire registry lookups into the agent | | | T1, T3 | `agent.py` | todo |
 | T6 | Cold-start crawl of top clinics | | | T1, T2 | new `bench/seed.py` | todo |
 | T7 | Put gpt-5.5 prices in `.env` (5.00 / 30.00, see `bench/RESULTS.md`) | Berat | | | `.env` (local only) | todo |
