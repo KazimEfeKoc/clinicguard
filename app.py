@@ -254,7 +254,8 @@ def registry_status() -> tuple[int, str]:
         return 0, ""
     try:
         with sqlite3.connect(registries.DB_PATH) as c:
-            n, ts = c.execute("SELECT COUNT(*), MAX(fetched_at) FROM registry_entry").fetchone()
+            n, ts = c.execute("SELECT COUNT(*), MAX(fetched_at) FROM registry_entry "
+                              "WHERE source='moh_health_tourism'").fetchone()  # the strip names the Turkish list
     except sqlite3.Error:
         return 0, ""
     return n or 0, datetime.fromtimestamp(ts).strftime("%d %b %Y") if ts else ""
