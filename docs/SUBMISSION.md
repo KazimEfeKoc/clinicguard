@@ -1,79 +1,115 @@
-# Submission drafts (Haxthetics / ClinicGuard)
+# Submission: ClinicGuard
 
-Copy-paste drafts for the submission form. `[TBD]` = needs the Nemotron run on Nebius Token Factory.
-Every number here is measured unless marked "estimate"; sources in `bench/RESULTS.md`.
+Final answers for the submission form, one section per field, ready to paste.
+Every number is measured on 2026-12-02 unless marked otherwise. Run files are in `bench/runs/`, the log is in `bench/RESULTS.md`.
 
-## 1. Live product link (required)
+## 1. Live product link
 
-[TBD: hosted Streamlit URL]
+LIVE_URL_PLACEHOLDER
 
-## 2. What did you build, and what problem does it solve? (required)
+## 2. What did you build, and what problem does it solve?
 
-ClinicGuard is an independent safety check for people booking cosmetic surgery abroad. The patient pastes a
-clinic or surgeon name; an AI agent investigates it on the live web and returns a green / yellow / red
-report in which every finding links to its source.
+ClinicGuard is an independent safety check for people booking cosmetic surgery abroad.
+The patient enters a clinic or surgeon name and gets a green, yellow or red report.
+Every finding links to a page the agent actually read.
 
-The problem: patients travel to Turkey and elsewhere for hair transplants and rhinoplasty at a fraction of
-home prices, and the platforms that recommend clinics are paid by those clinics. More and more patients ask
-chatbots instead, which answer without sources. Nobody checks the basics for the patient: is the clinic
-authorised by the health ministry, is the surgeon a qualified plastic surgeon, are there lawsuits, complaint
-patterns, or a suspiciously low price.
+The problem: patients choose clinics through platforms that clinics pay for, or through chatbots that answer without sources.
+Nobody checks the basics on the patient's side.
 
-What it does:
-- Checks six things: ministry authorisation, international accreditation (JCI), surgeon credentials,
-  malpractice news, review patterns, pricing.
-- Ministry authorisation is checked against the official Turkish Ministry of Health register (4,603
-  facilities, refreshed in bulk, no LLM needed).
-- Every claim must cite a page the agent actually retrieved; code enforces it, unsupported claims are
-  downgraded to "not found".
-- The colour is computed by deterministic rules, not by the model, and the app explains how the score was
-  computed and compares two clinics side by side.
-- Evidence is cached per check with expiry (news 7 days, licence 30, accreditation 90), so a repeat check
-  costs nothing.
+An AI agent researches six things on the live web: ministry authorisation, accreditation, surgeon credentials, malpractice news, review patterns and pricing.
+The licence is checked first against the official Turkish Ministry of Health register of 4,603 facilities.
+Code rejects any claim that cites an unread page.
+Fixed rules, not the model, set the colour and explain every deducted point.
+Evidence is cached with expiry dates, so a repeat check is free and instant.
+The patient pays per report; clinics pay nothing.
 
-Business: the patient pays per report (around €29), no commissions from clinics. Later: insurers and medical
-travel assistance providers (B2B).
+## 3. Models and Token Factory use
 
-## 3. Models and Token Factory use (required)
+- **Investigating agent:** NVIDIA Nemotron 3 Super (`nvidia/nemotron-3-super-120b-a12b`), served on Nebius Token Factory.
+- We call it through Token Factory's OpenAI-compatible API, with native function calling.
+- Nemotron plans which checks to run and calls Tavily search and page-reading tools.
+- It decides when evidence is too thin and searches again, in English and Turkish.
+- It writes findings through a strict `submit_report` function schema: check, status, severity, detail, source URLs.
+- A function-calling smoke test on Token Factory passed before the benchmark runs.
+- The advisor chat uses the selected provider's model and answers only from stored, cited evidence.
+- **Baseline:** GPT-5.5 runs the identical agent, used only for comparison.
+- **No model call where none is needed:** the ministry licence check is a local registry lookup, and cached checks reuse stored evidence.
 
-[TBD: confirm after the run] NVIDIA Nemotron 3 Super (`nvidia/nemotron-3-super-120b-a12b`), served on
-Nebius Token Factory through its OpenAI-compatible API, is the investigating agent: it plans which checks
-to run, calls web search and page-reading tools (Tavily), decides when evidence is insufficient and digs
-deeper, and writes structured findings through a strict function-calling schema. GPT-5.5 is used only as
-the baseline in our benchmark.
+## 4. Measurable model advantage
 
-## 4. Measurable model advantage (required)
+Same agent, same clinic (Acibadem Maslak Hospital, Rhinoplasty), cache off, one run each.
 
-Same agent, same clinic (Acibadem Maslak Hospital, rhinoplasty), cache off:
+| Model | Steps | Tokens (in + out) | Latency | Cost / report | Verdict | Citations retrieved and read |
+|---|---|---|---|---|---|---|
+| GPT-5.5 (baseline) | 14 | 349,494 + 4,764 | 173 s | $1.89 | yellow 65 | 100% |
+| Nemotron 3 Super on Token Factory | 6 | 25,977 + 1,666 | 16.9 s | $0.0093 | green 75 | 100% |
+| Repeat of a cached clinic (any model) | 0 | 0 | ~0 s | $0 | same verdict | 100% (stored) |
 
-| Model | Tokens | Latency | Cost / report | Verdict | Grounded citations |
-|---|---|---|---|---|---|
-| GPT-5.5 (baseline, measured) | 354k | 173 s | $1.89 | yellow 65 | 100% |
-| Nemotron 3 Super on Token Factory | [TBD] | [TBD] | [TBD] (estimate at the same token count: $0.11, ~17x cheaper) | [TBD] | [TBD] |
+What this means:
+- About **200x cheaper** per report: $0.0093 instead of $1.89.
+- About **10x faster**: 16.9 s instead of 173 s.
+- About **13x fewer tokens**, because Nemotron finished in 6 steps instead of 14.
+- Model cost drops below one US cent per report, so a paid report is viable without clinic commissions.
 
-Prices used: GPT-5.5 $5 / $30 per 1M tokens, Nemotron 3 Super on Token Factory $0.30 / $0.90.
-At €29 per report, model cost goes from ~6.5% of revenue to under 0.5%.
-Architecture on top of the model: a repeat check of the same clinic costs 0 tokens and returns in 0 s
-(evidence cache, measured), and the licence check needs no model call at all when the clinic is in the
-ministry register.
+Honest caveats:
+- The verdicts differ: Nemotron gave green 75, the baseline yellow 65. Nemotron found fewer review complaints on this clinic.
+- Tavily ran keyless on the Nemotron runs; the baseline used a Tavily key. Search results may differ.
+- Prices used: GPT-5.5 $5 / $30 and Nemotron $0.30 / $0.90 per 1M tokens (input / output).
+- Both prices come from public listings. The Nemotron price is not yet confirmed on the Token Factory dashboard.
+- This is one clinic and one run per model. Accuracy across many clinics is not measured yet.
 
-## 5. Responsible design (optional)
+A quality issue we found and fixed:
+- Nemotron's first run (44 s, 93.6k tokens, $0.030) returned green 100.
+- It had picked a surgeon on its own, although the patient named none.
+- We added a code guard: no surgeon named means surgeon credentials are `not_found`.
+- We also added a search rule for complaint platforms. The run above is after this fix.
 
-- No commissions: the patient pays, so recommendations are not for sale.
-- Evidence, not verdicts by the model: the model only reports evidence; the colour comes from fixed rules
-  and every point deducted is shown with its source.
-- Grounding enforced in code: a claim citing a page the agent did not retrieve never reaches the patient.
-- Missing evidence is not wrongdoing: "no record found" is neutral wording; never accusations, which also
-  limits defamation risk.
-- Not medical advice, stated on every report.
-- Privacy: the patient enters only a clinic or surgeon name, no health data. Review sites are summarised and
-  linked, full texts are not stored.
-- Open model: can be run in a region and deployment the company controls.
+## 5. Responsible design
 
-## 6. Pitch slides (required)
+- **No commissions:** the patient pays, so a good verdict is not for sale.
+- **The model reports evidence; code decides:** fixed scoring rules set the colour, and every deducted point is shown with its source.
+- **Grounding enforced in code:** a claim citing a page the agent did not retrieve is sent back for repair, then dropped.
+- **Missing evidence is not wrongdoing:** "no evidence found" is neutral wording. We never make accusations.
+- **No guessing on people:** if no surgeon is named, the agent does not pick one. It tells the patient to ask.
+- **Official sources first:** the licence comes from four Ministry of Health PDFs, without an LLM call.
+- **Honest limits:** JCI blocks automated access (HTTP 403), so accreditation is a cited web check, not a registry lookup.
+- **The cache never launders:** only findings whose citations were all retrieved are stored. Each check expires (news 7 days, accreditation 90).
+- **Privacy:** the patient enters only a clinic or surgeon name. No health data is collected.
+- **Not medical advice:** every report says so.
+- **Open model:** Nemotron can be deployed in a region and setup the operator controls.
 
-[TBD]
+## 6. Pitch slides
 
-## 7. NVIDIA Nemotron bounty (optional)
+SLIDES_URL_PLACEHOLDER
 
-See `NEMOTRON.md` (to be finalised with the measured run).
+## 7. NVIDIA Nemotron bounty
+
+Nemotron 3 Super is the investigator inside ClinicGuard, served on Nebius Token Factory.
+Multi-step tool use is the product: the agent must find a page, read it and cite it.
+A chatbot answer about a surgeon is a guess; this agent's citations are checked by code.
+
+How we use Nemotron's strengths:
+- **Agentic tool calling:** Nemotron chooses the checks, their order and their depth. Only the guardrails are hard-coded.
+- **Strict function calling:** findings arrive through a typed schema, so the output is machine-checkable.
+- **Bilingual research:** it searches in English and Turkish, including Turkish complaint platforms.
+- **Efficient reasoning:** on our test clinic it finished in 6 steps, 4 searches and 1 page read.
+
+Measured result (same clinic, cache off):
+- $0.0093 per report versus $1.89 for GPT-5.5, about 200x cheaper.
+- 16.9 s versus 173 s, about 10x faster.
+- 100% of citations retrieved and read, the same as the baseline.
+
+What we learned: Nemotron's first run named a surgeon the patient never gave.
+We fixed this with a code guard, not a prompt tweak, and re-ran the test.
+Its verdict (green 75) is milder than GPT-5.5's (yellow 65) on this clinic.
+We report that gap openly; a labelled multi-clinic test set is our next step.
+Full details are in `NEMOTRON.md` and `bench/RESULTS.md`.
+
+## Demo in 60 seconds
+
+1. Open the live app. Enter `Acibadem Maslak Hospital`, `Istanbul`, `Turkey`, procedure `Rhinoplasty`.
+2. Click *Run safety check*. The ministry licence is verified from the registry before the model starts.
+3. Watch Nemotron search, read and cite. The report arrives in about 17 seconds for under one cent.
+4. Open a check card and click its source. Open *Why this score* to see each deducted point.
+5. Run the same check again. It returns instantly: 0 tokens, $0, same verdict.
+6. Ask the advisor: "What should I ask about the surgeon?" It answers from the report, with sources.
