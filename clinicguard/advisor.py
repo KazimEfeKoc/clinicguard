@@ -82,8 +82,9 @@ def advisor_context(report: dict, risk: dict, others: list[dict] | None = None) 
 
 
 def answer(question: str, report: dict, risk: dict, history: list[dict], provider_name: str,
-           others: list[dict] | None = None, client=None) -> str:
-    """One advisor turn. No search: it can only reason over what was already verified."""
+           others: list[dict] | None = None, client=None, lang: str = "") -> str:
+    """One advisor turn. No search: it can only reason over what was already verified. `lang` is the UI
+    language ("tr", "en"); the answer uses it unless the question is clearly in another language."""
     prov = config.provider(provider_name)
     if client is None:
         if missing := prov.missing():
@@ -92,9 +93,15 @@ def answer(question: str, report: dict, risk: dict, history: list[dict], provide
     messages = [{"role": "system", "content": ADVISOR_PROMPT},
                 {"role": "system", "content": "CONTEXT: " + advisor_context(report, risk, others)},
                 *history[-8:], {"role": "user", "content": question}]
+    if lang in LANG_NAMES:
+        messages.insert(2, {"role": "system", "content": f"The patient uses the {LANG_NAMES[lang]} interface: answer "
+                            f"in {LANG_NAMES[lang]} unless their question is in another language. Keep clinic "
+                            "names, check names and URLs as they are."})
     resp = client.chat.completions.create(model=prov.model, messages=messages)
     return strip_unknown_urls(resp.choices[0].message.content or "", report)
 
+
+LANG_NAMES = {"en": "English", "tr": "Turkish"}
 
 URL_RE = re.compile(r"https?://[^\s<>()\[\]\"']+")
 

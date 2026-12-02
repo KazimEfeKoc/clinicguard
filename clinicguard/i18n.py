@@ -158,6 +158,12 @@ TR = {
         "Dört adım, genellikle üç dakikadan kısa. Yakın zamanda kontrol edilen bir klinik anında açılır.",
     "1. Licence": "1. Ruhsat",
     "The government registry is checked first (Turkey today).": "Önce devlet kaydı kontrol edilir (şimdilik Türkiye).",
+    "The government registry is checked first (Turkey and Poland today).":
+        "Önce devlet kaydı kontrol edilir (şimdilik Türkiye ve Polonya).",
+    "Government registry connected: Poland's Ministry of Health register of healthcare providers (RPWDL) is "
+    "checked first.":
+        "Devlet kaydı bağlı: önce Polonya Sağlık Bakanlığı'nın sağlık hizmeti sağlayıcıları kaydı (RPWDL) kontrol "
+        "edilir.",
     "2. Research": "2. Araştırma",
     "Accreditation, surgeon credentials, malpractice news, complaints and price.":
         "Akreditasyon, cerrah yeterliliği, malpraktis haberleri, şikâyetler ve fiyat.",

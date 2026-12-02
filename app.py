@@ -33,7 +33,12 @@ FLAGS = {"Turkey": "🇹🇷", "Hungary": "🇭🇺", "Poland": "🇵🇱", "Cze
          "United Arab Emirates": "🇦🇪", "Jordan": "🇯🇴", "Egypt": "🇪🇬", "Tunisia": "🇹🇳", "Morocco": "🇲🇦",
          "Other": "🌍"}
 COUNTRIES = list(FLAGS)
-REGISTRY_COUNTRIES = {"Turkey"}  # countries with a government registry connected (clinicguard/registries.py)
+REGISTRY_NOTES = {  # countries with a government registry connected (clinicguard/registries.py)
+    "Turkey": "Government registry connected: the Ministry of Health health-tourism licence is checked first.",
+    "Poland": "Government registry connected: Poland's Ministry of Health register of healthcare providers "
+              "(RPWDL) is checked first.",
+}
+REGISTRY_COUNTRIES = set(REGISTRY_NOTES)
 PROCEDURES = ["Hair transplant", "Rhinoplasty", "Breast augmentation", "Breast lift", "Breast reduction",
               "Liposuction", "Tummy tuck", "BBL", "Mommy makeover", "Facelift", "Eyelid surgery",
               "Dental veneers", "Dental implants", "Gastric sleeve", "Other"]
@@ -200,7 +205,7 @@ def start_registry_bootstrap() -> dict:
     """A fresh server has no registry (data/ is not in git): download the Ministry lists once, in the
     background, so the first visitor is not kept waiting. Off with CLINICGUARD_AUTO_REGISTRY=0."""
     state = {"running": False, "error": ""}
-    if os.getenv("CLINICGUARD_AUTO_REGISTRY", "1") == "0" or registry_status()[0]:
+    if os.getenv("CLINICGUARD_AUTO_REGISTRY", "1") == "0" or registry_sources() >= {"moh_health_tourism", "pl_rpwdl"}:
         return state
     from clinicguard import registries
 
@@ -223,6 +228,20 @@ def fully_cached(name: str, procedure: str) -> bool:
     return {f["check"] for f in get_store().fresh_findings(name, procedure)} >= set(REQUIRED_CHECKS)
 
 
+def registry_sources() -> set[str]:
+    """Registers already downloaded on this server (a new one is fetched on the next boot)."""
+    import sqlite3
+
+    from clinicguard import registries
+    if not Path(registries.DB_PATH).exists():
+        return set()
+    try:
+        with sqlite3.connect(registries.DB_PATH) as c:
+            return {r[0] for r in c.execute("SELECT DISTINCT source FROM registry_entry")}
+    except sqlite3.Error:
+        return set()
+
+
 @st.cache_data(ttl=60)
 def registry_status() -> tuple[int, str]:
     """(facilities, last refresh date) of the local Ministry registry; (0, '') if never downloaded."""
@@ -235,7 +254,8 @@ def registry_status() -> tuple[int, str]:
         return 0, ""
     try:
         with sqlite3.connect(registries.DB_PATH) as c:
-            n, ts = c.execute("SELECT COUNT(*), MAX(fetched_at) FROM registry_entry").fetchone()
+            n, ts = c.execute("SELECT COUNT(*), MAX(fetched_at) FROM registry_entry "
+                              "WHERE source='moh_health_tourism'").fetchone()  # the strip names the Turkish list
     except sqlite3.Error:
         return 0, ""
     return n or 0, datetime.fromtimestamp(ts).strftime("%d %b %Y") if ts else ""
@@ -442,7 +462,9 @@ def render_advisor(result, query: dict):
                   if o["report"].get("clinic_name") != result.report.get("clinic_name")]
         with st.spinner(t("Thinking…")):
             try:
-                reply = answer(q, result.report, result.risk, st.session_state.chat, query["provider"], others)
+                extra = {"lang": st.session_state.get("lang", "en")} if "lang" in inspect.signature(answer).parameters else {}
+                reply = answer(q, result.report, result.risk, st.session_state.chat, query["provider"], others,
+                               **extra)
             except Exception as e:  # keep the report on screen even if the model call fails
                 reply = t("The advisor is unavailable right now ({err}).", err=type(e).__name__)
         st.chat_message("assistant").markdown(reply)
@@ -524,8 +546,8 @@ with st.container(border=True):
     country = c2.selectbox(t("Country"), COUNTRIES, key="f_country", format_func=lambda c: f"{FLAGS[c]} {t(c)}")
     procedure = c3.selectbox(t("Procedure"), PROCEDURES, key="f_procedure", format_func=t)
     if country in REGISTRY_COUNTRIES:
-        st.markdown(f"<div class='cg-note'>{FLAGS[country]} " + t("Government registry connected: the Ministry of "
-                    "Health health-tourism licence is checked first.") + "</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='cg-note'>{FLAGS[country]} " + t(REGISTRY_NOTES[country]) + "</div>",
+                    unsafe_allow_html=True)
     elif country != "Other":
         st.markdown(f"<div class='cg-note'>{FLAGS[country]} " + t("No government registry connected for {country} "
                     "yet: licences are checked through official websites and other public sources found in search.",
@@ -594,7 +616,7 @@ else:
         + t("Four steps, usually under three minutes. A clinic checked recently opens instantly.")
         + "</p></div><div class='cg-how'>"
         + "".join(f"<div><i>{i}</i><b>{t(b)}</b><span>{t(sp)}</span></div>" for i, b, sp in [
-            ("🏛", "1. Licence", "The government registry is checked first (Turkey today)."),
+            ("🏛", "1. Licence", "The government registry is checked first (Turkey and Poland today)."),
             ("🔎", "2. Research", "Accreditation, surgeon credentials, malpractice news, complaints and price."),
             ("🔗", "3. Verify", "Every claim must cite a page that was really read. Unsupported claims are dropped."),
             ("⚖️", "4. Score", "Fixed rules turn the evidence into green, yellow or red.")])

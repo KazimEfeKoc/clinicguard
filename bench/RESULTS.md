@@ -82,3 +82,21 @@ Caveats:
 - The verdict differs: green 75 vs yellow 65. Nemotron found fewer complaints than gpt-5.5.
 - Nemotron runs used Tavily without a key; the baseline used a key. Search results may differ.
 - Nemotron prices come from public listings, not yet confirmed on the Token Factory dashboard.
+
+## Run 3: Nemotron after the status fix (G5), 2026-12-02 15:31
+
+Same inputs and settings as Run 2 (Acibadem Maslak Hospital, Rhinoplasty, `use_cache=False`, Tavily keyless).
+Run file: `bench/runs/2026-12-02-1531-nemotron-acibadem-maslak-g5.json`.
+
+| Model | Steps | Searches / reads | Latency | Tokens (in + out) | Cost | Cited & read | Verdict |
+|---|---|---|---|---|---|---|---|
+| GPT-5.5 (Run 1) | 14 | 31 / 4 | 173 s | 349,494 + 4,764 | $1.89 | 100% | yellow 65 |
+| Nemotron 3 Super (this run) | 6 | 5 / 0 + registry | 20.8 s | 25,457 + 2,871 | $0.0102 | 100% | **yellow 65** |
+
+- Same verdict and the same two reasons as the baseline: reviews low concern (Şikayetvar complaints), surgeon
+  not found (none named).
+- Why Run 2 was green 75: Nemotron found the complaints but labelled the check `verified`. Fix: the prompt and the
+  tool schema now define the statuses ("verified = no problem found; complaints = concern"), and a code guard
+  turns a `verified` reviews finding that cites a complaint platform and describes complaints into a low concern.
+  In this run the model chose `concern` itself; the guard is a backstop.
+- Still one clinic and one run; price is the public listing ($0.30 / $0.90 per 1M), not confirmed on the dashboard.

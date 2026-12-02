@@ -30,6 +30,9 @@ Rules:
 - Only state what your sources show. If you could not find evidence, use status "not_found"; never \
 guess and never treat missing evidence as proof of wrongdoing.
 - Use neutral language ("no record was found"), never accusations.
+- Status means the result of the check: "verified" = checked and no problem found; "concern" = you found a \
+problem (complaint patterns, lawsuits, a price far below market), with a severity. Finding complaints is a \
+concern, not "verified".
 - Every "verified" or "concern" finding must cite URLs you actually retrieved.
 - Search in English and in the clinic's local language.
 - Never choose a surgeon on the patient's behalf. If the patient named no surgeon, do not research or \
@@ -43,6 +46,25 @@ NO_SURGEON = {"check": "surgeon_credentials", "status": "not_found", "source_url
                         "will operate, then check that surgeon."}
 COMPLAINT_WORDS = re.compile(r"şikayet|sikayet|complaint", re.I)
 COMPLAINT_SITES = ("sikayetvar.com",)
+PATTERN_WORDS = re.compile(r"complaints?|grievances?|şikayet|sikayet|negative (reviews?|experiences?)|"
+                           r"pattern of", re.I)
+NEGATED = re.compile(r"\b(no|not any|without|few|zero)\b[^.]{0,40}(complaints?|grievances?|pattern|şikayet)", re.I)
+
+
+def _flag_complaint_patterns(findings: list[dict]) -> list[dict]:
+    """A reviews finding that cites a complaint platform and describes complaints is a concern, whatever
+    status the model chose: 'verified' would hide it from the score (seen with Nemotron on 2026-12-02)."""
+    out = []
+    for f in findings:
+        detail = f.get("detail") or ""
+        if f.get("check") == "reviews" and f.get("status") == "verified" \
+                and any(s in u for u in f.get("source_urls") or [] for s in COMPLAINT_SITES) \
+                and PATTERN_WORDS.search(detail) and not NEGATED.search(detail):
+            f = {**f, "status": "concern", "severity": "low",
+                 "detail": detail + " (Scored as a low concern: the cited complaint platform lists patient "
+                                    "complaints.)"}
+        out.append(f)
+    return out
 
 MAX_REPAIRS = 2
 
@@ -106,24 +128,30 @@ def _save(cache: Store, target: str, procedure: str, report: dict, res: RunResul
         emit(f"Could not save evidence: {type(e).__name__}: {e}")
 
 
-def _registry_scope(location: str) -> tuple[bool, str | None]:
-    """The registry is Turkish: use it only when the location is empty or names Turkey. Returns (use, city)."""
+REGISTRY_BY_COUNTRY = {"turkey": "moh_health_tourism", "turkiye": "moh_health_tourism",
+                       "poland": "pl_rpwdl", "polska": "pl_rpwdl"}
+
+
+def _registry_scope(location: str) -> tuple[str | None, str | None]:
+    """Which official register applies, and the city to filter by: Turkey (also when no location is given)
+    -> the Ministry health-tourism lists, Poland -> RPWDL, anything else -> none. Returns (source, city)."""
     if not location.strip():
-        return True, None
+        return "moh_health_tourism", None
     parts = [entity_key(x) for x in location.split(",") if entity_key(x)]
-    if not any(w in ("turkey", "turkiye") for part in parts for w in part.split()):
-        return False, None
-    city = parts[0] if len(parts) > 1 and parts[0] not in ("turkey", "turkiye") else None
-    return True, city
+    source = next((REGISTRY_BY_COUNTRY[w] for part in parts for w in part.split() if w in REGISTRY_BY_COUNTRY), None)
+    if not source:
+        return None, None
+    city = parts[0] if len(parts) > 1 and parts[0] not in REGISTRY_BY_COUNTRY else None
+    return source, city
 
 
-def _registry_hits(target: str, city: str | None = None) -> list[dict]:
+def _registry_hits(target: str, city: str | None = None, source: str | None = None) -> list[dict]:
     """Ministry of Health registry lookup (layer A). No database or any error: no hits, silently."""
     try:
         from . import registries
         if not Path(registries.DB_PATH).exists():
             return []
-        return registries.lookup(target, city)
+        return registries.lookup(target, city, source) if source else registries.lookup(target, city)
     except Exception:
         return []
 
@@ -153,12 +181,20 @@ def _require_complaint_search(findings: list[dict], searched: bool) -> list[dict
 def _exact_hit(target: str, location: str, practice: bool | None = None) -> dict | None:
     """CONTRACT rule for callers: exactly one entry scoring 1.0, else nothing. `practice` limits the search to
     private practices (True), to everything else (False), or not at all (None)."""
-    use, city = _registry_scope(location)
-    if not use:
+    source, city = _registry_scope(location)
+    if not source:
         return None
-    exact = [h for h in _registry_hits(target, city) if h.get("score") == 1.0
+    exact = [h for h in _registry_hits(target, city, source) if h.get("score") == 1.0
              and (practice is None or (h.get("category") == "private_practice") == practice)]
-    return exact[0] if len(exact) == 1 else None
+    if source == "pl_rpwdl":
+        # RPWDL lists one place as provider and as establishment: same name and city in both = one hit
+        exact = list({(entity_key(h["name"]), entity_key(h.get("city") or ""), h.get("category")): h
+                      for h in exact}.values())
+        if len({(entity_key(h["name"]), entity_key(h.get("city") or "")) for h in exact}) == 1 and \
+                len(exact) == len({h.get("category") for h in exact}):
+            return exact[0]
+        return None
+    return exact[0] if len(exact) == 1 else None  # Turkey: several rows with one name stay ambiguous
 
 
 def _registry_finding(target: str, location: str = "") -> dict | None:
@@ -167,15 +203,20 @@ def _registry_finding(target: str, location: str = "") -> dict | None:
     h = _exact_hit(target, location, practice=False if looks_like_surgeon(target) else None)
     if not h:
         return None
-    return {"check": "clinic_license", "status": "verified", "source_urls": [h["url"]],
-            "detail": f"Listed by the Turkish Ministry of Health as holding an international health tourism "
-                      f"authorisation: {h['name']} ({h.get('city') or 'city not listed'})."}
+    where = f"{h['name']} ({h.get('city') or 'city not listed'})"
+    if h.get("source") == "pl_rpwdl":
+        detail = (f"Registered in Poland's official register of healthcare providers (RPWDL, Ministry of Health): "
+                  f"{where}. Source: RPWDL via dane.gov.pl, CC BY 4.0.")
+    else:
+        detail = (f"Listed by the Turkish Ministry of Health as holding an international health tourism "
+                  f"authorisation: {where}.")
+    return {"check": "clinic_license", "status": "verified", "source_urls": [h["url"]], "detail": detail}
 
 
 def _practice_finding(target: str, location: str = "") -> dict | None:
     """G8: a surgeon's own private practice in the registry. It proves the practice's authorisation only,
     so it is an `other` note and never settles surgeon_credentials (no specialty claim)."""
-    if not looks_like_surgeon(target):
+    if not looks_like_surgeon(target) or _registry_scope(location)[0] != "moh_health_tourism":
         return None
     h = _exact_hit(target, location, practice=True)
     if not h:
@@ -226,7 +267,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     # registry (layer A): a single exact Ministry of Health match settles clinic_license without the model
     reg = _registry_finding(target, location) if "clinic_license" not in res.cached_checks else None
     if reg:
-        emit("Registry: Ministry of Health lists the clinic's health tourism authorisation (clinic_license verified)")
+        emit("Registry: the official register lists this clinic (clinic_license verified)")
         cached = cached + [reg]
     practice = _practice_finding(target, location)
     if practice:
@@ -353,7 +394,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
                                   "problems": problems}
                     else:
                         searched = complaint_searched or any(s in u for u in seen_urls for s in COMPLAINT_SITES)
-                        own = _require_complaint_search(own, searched)
+                        own = _flag_complaint_patterns(_require_complaint_search(own, searched))
                         raw_own, own = own, _finalise(own, seen_urls)
                         args = {**args, "findings": own + cached}
                         res.report, res.grounded_ratio = args, ratio

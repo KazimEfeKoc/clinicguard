@@ -51,7 +51,10 @@ TOOLS = [
                             "type": "object",
                             "properties": {
                                 "check": {"type": "string", "enum": CHECKS},
-                                "status": {"type": "string", "enum": ["verified", "not_found", "concern"]},
+                                "status": {"type": "string", "enum": ["verified", "not_found", "concern"],
+                                           "description": "verified = checked, no problem found; concern = a "
+                                                          "problem was found (e.g. complaint patterns); "
+                                                          "not_found = no evidence either way."},
                                 "severity": {"type": "string", "enum": ["low", "medium", "high"],
                                              "description": "Only for status 'concern'."},
                                 "detail": {"type": "string"},
