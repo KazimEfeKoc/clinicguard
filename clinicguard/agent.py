@@ -253,7 +253,7 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
         if missing := prov.missing():
             res.error = "Missing settings in .env: " + ", ".join(missing)
             return res
-        client = OpenAI(base_url=prov.base_url, api_key=prov.api_key)
+        client = OpenAI(base_url=prov.base_url, api_key=prov.api_key, max_retries=5)  # backs off on 429
     tavily = tavily or Tavily(config.TAVILY_API_KEY)
 
     messages = [

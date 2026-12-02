@@ -326,3 +326,22 @@ def test_reviews_need_a_complaint_platform_search():
         return [f["status"] for f in r.report["findings"] if f["check"] == "reviews"]
     assert run("X reviews") == ["not_found"]
     assert run("X şikayet") == ["verified"] and run("X patient complaints") == ["verified"]
+
+
+def test_tavily_retries_after_rate_limit(monkeypatch):
+    import httpx
+
+    from clinicguard import tavily_client
+    calls = []
+
+    def fake_post(url, **kw):
+        calls.append(url)
+        req = httpx.Request("POST", url)
+        if len(calls) < 3:
+            return httpx.Response(429, headers={"retry-after": "0"}, request=req)
+        return httpx.Response(200, json={"results": [{"url": "https://a.example", "content": "c"}]}, request=req)
+
+    monkeypatch.setattr(tavily_client.httpx, "post", fake_post)
+    monkeypatch.setattr(tavily_client.time, "sleep", lambda s: None)
+    hits = tavily_client.Tavily("").search("q")
+    assert len(calls) == 3 and hits[0]["url"] == "https://a.example"
