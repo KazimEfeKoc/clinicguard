@@ -2,6 +2,7 @@
 Only `answer` calls a model, and it reasons over stored, already-grounded evidence: no new search."""
 import datetime
 import json
+import re
 
 from openai import OpenAI
 
@@ -92,7 +93,45 @@ def answer(question: str, report: dict, risk: dict, history: list[dict], provide
                 {"role": "system", "content": "CONTEXT: " + advisor_context(report, risk, others)},
                 *history[-8:], {"role": "user", "content": question}]
     resp = client.chat.completions.create(model=prov.model, messages=messages)
-    return resp.choices[0].message.content or ""
+    return strip_unknown_urls(resp.choices[0].message.content or "", report)
+
+
+URL_RE = re.compile(r"https?://[^\s<>()\[\]\"']+")
+
+
+def _url_key(url: str) -> str:
+    return url.strip().rstrip("/.,;:").rstrip("/").lower()
+
+
+def strip_unknown_urls(text: str, report: dict) -> str:
+    """Post-filter for advisor answers: keep only URLs the report itself cites; drop any other link the
+    model wrote, with the brackets it leaves empty, so the chat never introduces an unverified source."""
+    allowed = {_url_key(u) for f in report.get("findings", []) for u in f.get("source_urls") or []}
+    out = URL_RE.sub(lambda m: m.group(0) if _url_key(m.group(0)) in allowed else "", text)
+    out = re.sub(r"\[\s*\]|\(\s*\)", "", out)
+    return re.sub(r"[ \t]{2,}", " ", out).strip()
+
+
+QUESTION_FOR = {
+    "surgeon_credentials": "Which checks on the surgeon could not be confirmed?",
+    "clinic_license": "Is this clinic authorised by the health ministry?",
+    "accreditation": "Does this clinic have international accreditation?",
+    "malpractice_news": "What did the news reports about this clinic say?",
+    "reviews": "What do patients complain about here?",
+    "pricing": "Is this price unusual for the procedure?",
+}
+
+
+def suggest_questions(report: dict, risk: dict) -> list[str]:
+    """Up to 3 short follow-ups for the chat, derived from the biggest deductions. No model call."""
+    why = explain_score(report)
+    out = [f"Why is this {risk.get('light', why['light'])}?"] if why["deductions"] else []
+    for d in why["deductions"]:
+        q = QUESTION_FOR.get(d["check"])
+        if q and q not in out:
+            out.append(q)
+    out.append("What should I ask the clinic before booking?")
+    return out[:3]
 
 
 def report_markdown(report: dict, risk: dict, location: str = "") -> str:
