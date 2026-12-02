@@ -1,6 +1,7 @@
 # ClinicGuard: rules for people and coding agents
 
 Read before you change anything:
+- [docs/GOALS.md](docs/GOALS.md): the goals both agents work toward, with acceptance checks (the compass)
 - [docs/CONTRACT.md](docs/CONTRACT.md): interfaces and invariants every branch must keep
 - [docs/TASKS.md](docs/TASKS.md): who works on what, on which branch, touching which files
 
