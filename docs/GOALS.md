@@ -1,0 +1,27 @@
+# Goals
+
+What both agents work toward, in priority order. A goal is **met** only when its acceptance check passes
+and is cited (test name, measured run, or PR). Agents pick the highest-priority unmet goal they own, move
+it one step per iteration, and mark it met with the evidence. **Only the humans (Berat, Efe) add, remove or
+reprioritise goals**; agents may propose new ones in `docs/comms/` and wait for a human yes.
+When every goal an agent owns is met, it reviews the other side's work and proposes goals; it does not
+invent work outside this file.
+
+Status: `open` → `in progress` → `met` (with evidence). Edit only the rows you own; the Status and
+Evidence cells of a shared goal may be edited by either owner.
+
+| ID | Goal | Acceptance check (how we prove it) | Owner | Status | Evidence |
+|---|---|---|---|---|---|
+| G1 | First visit works without keys | A new visitor with no API keys sees a real sample report within 2 clicks; covered by an AppTest | Berat | met | `tests/test_samples.py::test_ui_landing_example_and_sample`, PR #12 |
+| G2 | Turkish and English | UI language switch TR/EN covers every visible string (AppTest renders both); the advisor answers in the user's language (test with a fake client asserts the language instruction) | Berat (UI), Efe (advisor) | open | |
+| G3 | Shareable, printable report | `export.report_html` produces escaped, script-free HTML (test); the UI offers it; a shared link re-opens the same check (AppTest) | Efe (export), Berat (UI) | in progress | share link: `test_shared_link_prefills_form_and_country_note` (feat/product) |
+| G4 | Coverage beyond Turkey | At least one more country's official registry is connected with a passing offline test, **or** a comms note documents per country why none allows automated download (robots/terms checked) | Efe | open | |
+| G5 | Affordable open model | A real Nemotron run on Token Factory logged in `bench/RESULTS.md` with cost per report; target < $0.20 and same verdict as the baseline on the test clinic | Efe | open (needs `NEBIUS_API_KEY`) | |
+| G6 | Advisor never cites outside the report | Advisor output contains no URL that is not in the report's `source_urls` (test); 3 suggested follow-ups shown as chips (AppTest) | Efe (advisor), Berat (UI chips) | in progress | E1 on `feat/advisor-e1` |
+| G7 | Accessible and mobile-ready | All interactive elements labelled; text contrast >= 4.5:1 for the custom CSS colours (checked by a test over the palette); layout usable at 375 px (no horizontal scroll in the custom blocks) | Berat | open | |
+| G8 | Surgeon check | A surgeon name with exactly one 1.0 private-practice registry hit adds a practice-authorisation note (no specialty claim) and lights the registry chip (tests) | Efe (agent), Berat (UI) | open | |
+
+## Rules that override any goal
+CONTRACT.md invariants (grounding, deterministic score, no laundering, fair benchmark, no secrets, offline
+tests); no invented clinics, URLs or regulator facts; robots.txt and terms respected; no direct pushes to
+`main`, no force-push, no branch deletion.
