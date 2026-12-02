@@ -111,3 +111,12 @@ def test_palette_contrast_with_white_text():
         return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
     for colour in ("#1a7f4b", "#8a5a00", "#b42318", "#0b2540", "#1d5a87", "#5f6b7a"):
         assert (1.05) / (lum(colour) + 0.05) >= 4.5, colour  # WCAG AA for white text (G7)
+
+
+def test_every_input_and_button_is_labelled(tmp_path, monkeypatch):
+    """G7: screen readers get a name for every control on the landing page and the report page."""
+    (tmp_path / "s.json").write_text(json.dumps(SAMPLE), encoding="utf-8")
+    at = _app(tmp_path, monkeypatch).run()
+    at.button(key="sample-s").click().run()
+    controls = [*at.text_input, *at.selectbox, *at.button, *at.checkbox]
+    assert controls and all((c.label or "").strip() for c in controls)
