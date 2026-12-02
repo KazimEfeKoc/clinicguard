@@ -20,10 +20,24 @@ LIGHTS = {"green": ("Low risk", "Low risk on the checks we could run.", "#1a7f4b
           "red": ("Serious concerns", "Serious concerns found; review the sources carefully.", "#c53030")}
 STATUS = {"verified": ("✓", "Verified", "ok"), "not_found": ("?", "No evidence found", "na"),
           "concern": ("!", "Concern", "bad")}
-COUNTRIES = ["Turkey", "Hungary", "Poland", "Czechia", "Spain", "Mexico", "Colombia", "Brazil", "Thailand",
-             "South Korea", "Iran", "Tunisia", "United Arab Emirates", "Other"]
-PROCEDURES = ["Hair transplant", "Rhinoplasty", "Breast augmentation", "Liposuction", "Dental veneers",
-              "Tummy tuck", "BBL", "Other"]
+FLAGS = {"Turkey": "🇹🇷", "Hungary": "🇭🇺", "Poland": "🇵🇱", "Czechia": "🇨🇿", "Croatia": "🇭🇷", "Lithuania": "🇱🇹",
+         "Latvia": "🇱🇻", "Albania": "🇦🇱", "Serbia": "🇷🇸", "Georgia": "🇬🇪", "Greece": "🇬🇷", "Spain": "🇪🇸",
+         "Portugal": "🇵🇹", "Germany": "🇩🇪", "United Kingdom": "🇬🇧", "Mexico": "🇲🇽", "Colombia": "🇨🇴",
+         "Costa Rica": "🇨🇷", "Dominican Republic": "🇩🇴", "Brazil": "🇧🇷", "Argentina": "🇦🇷", "Thailand": "🇹🇭",
+         "South Korea": "🇰🇷", "Malaysia": "🇲🇾", "Singapore": "🇸🇬", "India": "🇮🇳", "Iran": "🇮🇷",
+         "United Arab Emirates": "🇦🇪", "Jordan": "🇯🇴", "Egypt": "🇪🇬", "Tunisia": "🇹🇳", "Morocco": "🇲🇦",
+         "Other": "🌍"}
+COUNTRIES = list(FLAGS)
+REGISTRY_COUNTRIES = {"Turkey"}  # countries with a government registry connected (clinicguard/registries.py)
+PROCEDURES = ["Hair transplant", "Rhinoplasty", "Breast augmentation", "Breast lift", "Breast reduction",
+              "Liposuction", "Tummy tuck", "BBL", "Mommy makeover", "Facelift", "Eyelid surgery",
+              "Dental veneers", "Dental implants", "Gastric sleeve", "Other"]
+CHECKLIST = ["Get the operating surgeon's full name in writing and check it here, not only the clinic.",
+             "Ask for a written, itemised quote: surgery, anaesthesia, stay, aftercare and revisions.",
+             "Ask who handles complications after you fly home, and what it costs.",
+             "Plan enough recovery days before flying; ask the clinic for their minimum.",
+             "Check that your travel or medical insurance covers complications abroad.",
+             "Keep copies of every message, consent form and invoice."]
 EXAMPLES = [("Acibadem Maslak Hospital", "Istanbul", "Turkey", "Rhinoplasty"),
             ("Memorial Şişli Hospital", "Istanbul", "Turkey", "Hair transplant"),
             ("Medipol Mega Hospital", "Istanbul", "Turkey", "Breast augmentation")]
@@ -102,8 +116,12 @@ def is_gov(url: str) -> bool:
 
 
 @st.cache_resource
+def _store(path: str) -> Store:
+    return Store(path)
+
+
 def get_store() -> Store:
-    return Store(config.DB_PATH)
+    return _store(config.DB_PATH)
 
 
 @st.cache_data
@@ -237,8 +255,8 @@ def render_report(result, query: dict):
     if report.get("summary"):
         st.markdown(f"<div class='cg-sum'>{esc(report['summary'])}</div>", unsafe_allow_html=True)
 
-    tab_checks, tab_why, tab_ask, tab_src = st.tabs(["Checks", "Why this score", "Questions for the clinic",
-                                                     f"Sources ({len(all_urls)})"])
+    tab_checks, tab_why, tab_ask, tab_src, tab_book = st.tabs(
+        ["Checks", "Why this score", "Questions for the clinic", f"Sources ({len(all_urls)})", "Before you book"])
     with tab_checks:
         order = {"concern": 0, "not_found": 1, "verified": 2}
         cols = st.columns(2)
@@ -267,6 +285,10 @@ def render_report(result, query: dict):
     with tab_src:
         for u in all_urls:
             st.markdown(f"- {'🏛 ' if is_gov(u) else ''}[{domain(u)}]({u})")
+    with tab_book:
+        st.caption("General checklist for any procedure abroad. Not medical advice.")
+        for i, item in enumerate(CHECKLIST):
+            st.checkbox(item, key=f"book-{i}")
 
     c = st.columns([1, 1, 1, 1])
     c[0].metric("Time", f"{result.latency_s:.0f}s")
@@ -323,11 +345,28 @@ def render_advisor(result, query: dict):
 
 
 def fill_example(name: str, city: str, country: str, procedure: str):
-    st.session_state.update(f_name=name, f_city=city, f_country=country, f_procedure=procedure)
+    st.session_state.update(f_name=name, f_city=city, f_country=country if country in FLAGS else "Other",
+                            f_procedure=procedure if procedure in PROCEDURES else "Other")
+
+
+def reopen(name: str, procedure: str):
+    """Open a recent check: saved evidence is reused, so it is instant and free while it is fresh."""
+    fill_example(name, "", "Other", procedure)
+    st.session_state.autorun = True
+
+
+def load_query_params():
+    """A shared link (?clinic=...&city=...&country=...&procedure=...) pre-fills the form once."""
+    qp = st.query_params
+    if qp.get("clinic") and not st.session_state.get("qp_loaded"):
+        fill_example(qp.get("clinic", ""), qp.get("city", ""), qp.get("country", "Other"),
+                     qp.get("procedure", "Other"))
+        st.session_state.qp_loaded = True
 
 
 st.set_page_config(page_title="ClinicGuard · Is this clinic safe?", page_icon="🛡️", layout="centered")
 st.markdown(CSS, unsafe_allow_html=True)
+load_query_params()
 st.markdown(
     "<div class='cg-hero'><h1>🛡️ Is this clinic safe?</h1><p>ClinicGuard checks a clinic or surgeon abroad "
     "against government registries, accreditation, malpractice news and patient complaints, and shows you "
@@ -347,6 +386,13 @@ with st.sidebar:
         st.caption(f"🏛 Turkish Ministry registry: {n_reg:,} facilities, refreshed {reg_date}")
     else:
         st.caption("🏛 Ministry registry not downloaded. Run `python -m clinicguard.registries refresh`.")
+    if recent := get_store().recent_reports(limit=6):
+        st.markdown("**Recent checks** (instant from saved evidence)")
+        for r in recent:
+            dot = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(r["risk"].get("light"), "⚪")
+            label = f"{dot} {r['target']} · {r['procedure']}"
+            st.button(label, on_click=reopen, args=(r["target"], r["procedure"]),
+                      key=f"recent-{r['target']}-{r['procedure']}", use_container_width=True)
     if samples := get_samples():
         st.markdown("**Sample reports** (no API key needed)")
         for s in samples:
@@ -365,19 +411,30 @@ if "result" not in st.session_state:
     for col, e in zip(ex, EXAMPLES):
         col.button(f"{e[0]} · {e[3]}", on_click=fill_example, args=e, use_container_width=True, key=f"ex-{e[0]}")
 
-with st.form("search"):
+with st.container(border=True):  # not a form: the country note reacts as soon as the country changes
     name = st.text_input("Clinic or surgeon", key="f_name",
                          placeholder="e.g. Acibadem Maslak Hospital, or Op. Dr. Jane Doe")
     c1, c2, c3 = st.columns(3)
     city = c1.text_input("City", key="f_city", placeholder="Istanbul")
-    country = c2.selectbox("Country", COUNTRIES, key="f_country")
+    country = c2.selectbox("Country", COUNTRIES, key="f_country", format_func=lambda c: f"{FLAGS[c]} {c}")
     procedure = c3.selectbox("Procedure", PROCEDURES, key="f_procedure")
-    submitted = st.form_submit_button("Run safety check", type="primary", use_container_width=True)
+    submitted = st.button("Run safety check", type="primary", use_container_width=True, key="run")
 
+if country in REGISTRY_COUNTRIES:
+    st.caption(f"{FLAGS[country]} Government registry connected: the Ministry of Health health-tourism licence "
+               "is checked first.")
+elif country != "Other":
+    st.caption(f"{FLAGS[country]} No government registry connected for {country} yet: licences are checked "
+               "through official websites and other public sources found in search.")
+
+autorun = st.session_state.pop("autorun", False)
 if submitted and not name.strip():
     st.warning("Enter a clinic or surgeon name first.")
-elif submitted:
-    run_check(name.strip(), city.strip(), "" if country == "Other" else country, procedure, provider, fresh)
+elif submitted or autorun:
+    run_check(name.strip(), city.strip(), "" if country == "Other" else country, procedure, provider,
+              fresh and not autorun)
+    st.query_params.from_dict({k: v for k, v in {"clinic": name.strip(), "city": city.strip(),
+                                                 "country": country, "procedure": procedure}.items() if v})
 
 if res := st.session_state.get("result"):
     if res.error and not res.report:
@@ -389,6 +446,9 @@ if res := st.session_state.get("result"):
             st.info("Meanwhile, open a sample report from the sidebar to see what a result looks like.")
     else:
         render_report(res, st.session_state.query)
+        if not st.session_state.query.get("sample"):
+            st.caption("🔗 Share this check: the link in your address bar opens it with the same clinic and "
+                       "procedure; while the evidence is fresh it loads instantly and free.")
         st.divider()
         render_advisor(res, st.session_state.query)
 
