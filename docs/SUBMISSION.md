@@ -1,6 +1,6 @@
 # Submission drafts (Haxthetics / ClinicGuard)
 
-Copy-paste drafts for the submission form. `[TBD]` = needs the Nemotron run on Nebius Token Factory.
+Copy-paste drafts for the submission form. `[TBD]` = still open.
 Every number here is measured unless marked "estimate"; sources in `bench/RESULTS.md`.
 
 ## 1. Live product link (required)
@@ -31,16 +31,18 @@ What it does:
 - Evidence is cached per check with expiry (news 7 days, licence 30, accreditation 90), so a repeat check
   costs nothing.
 
-Business: the patient pays per report (around €29), no commissions from clinics. Later: insurers and medical
+Business: the patient pays, clinics pay nothing and get no ranking. Free: instant Ministry licence check (no
+model call). €29: full sourced report for one clinic. €59: compare three clinics. Later: insurers and medical
 travel assistance providers (B2B).
 
 ## 3. Models and Token Factory use (required)
 
-[TBD: confirm after the run] NVIDIA Nemotron 3 Super (`nvidia/nemotron-3-super-120b-a12b`), served on
+NVIDIA Nemotron 3 Super (`nvidia/nemotron-3-super-120b-a12b`), served on
 Nebius Token Factory through its OpenAI-compatible API, is the investigating agent: it plans which checks
 to run, calls web search and page-reading tools (Tavily), decides when evidence is insufficient and digs
 deeper, and writes structured findings through a strict function-calling schema. GPT-5.5 is used only as
-the baseline in our benchmark.
+the baseline in our benchmark. Measured on Token Factory: 12 model steps, 10 searches and 1 page read for
+one clinic, 100% of its citations retrieved, function calling worked first time.
 
 ## 4. Measurable model advantage (required)
 
@@ -48,11 +50,17 @@ Same agent, same clinic (Acibadem Maslak Hospital, rhinoplasty), cache off:
 
 | Model | Tokens | Latency | Cost / report | Verdict | Grounded citations |
 |---|---|---|---|---|---|
-| GPT-5.5 (baseline, measured) | 354k | 173 s | $1.89 | yellow 65 | 100% |
-| Nemotron 3 Super on Token Factory | [TBD] | [TBD] | [TBD] (estimate at the same token count: $0.11, ~17x cheaper) | [TBD] | [TBD] |
+| GPT-5.5 (baseline) | 99.8k | 104 s | $0.61 | yellow 65 | 100% |
+| **Nemotron 3 Super on Token Factory** | 93.6k | **44 s** | **$0.030** | green 100* | 100% |
 
-Prices used: GPT-5.5 $5 / $30 per 1M tokens, Nemotron 3 Super on Token Factory $0.30 / $0.90.
-At €29 per report, model cost goes from ~6.5% of revenue to under 0.5%.
+All measured. **~20x cheaper and ~2.4x faster at almost the same token count.** Prices: GPT-5.5 $5 / $30 per
+1M tokens, Nemotron 3 Super on Token Factory $0.30 / $0.90. At €29 per report, model cost drops from ~2% of
+revenue to ~0.1%, which also pays for a free tier.
+
+\* Nemotron's first verdict was too optimistic: with no surgeon named it chose one itself, and it rated reviews
+without searching the complaint platform. We turned both into rules enforced in code for every model (no
+surgeon named = "ask which surgeon will operate"; reviews need a complaint-platform search), with offline
+tests. The re-run on the fixed code is in progress.
 Architecture on top of the model: a repeat check of the same clinic costs 0 tokens and returns in 0 s
 (evidence cache, measured), and the licence check needs no model call at all when the clinic is in the
 ministry register.
@@ -72,7 +80,8 @@ ministry register.
 
 ## 6. Pitch slides (required)
 
-[TBD]
+`ClinicGuard_Pitch.pdf` / `.pptx` on Efe's desktop (8 slides). Upload to Google Slides or Drive
+for a shareable link.
 
 ## 7. NVIDIA Nemotron bounty (optional)
 

@@ -32,7 +32,8 @@ Before: `python -m clinicguard.registries refresh` once, and an empty or fresh `
 1. **First check.** Enter `Acibadem Maslak Hospital`, city `Istanbul`, country `Turkey`, procedure
    `Rhinoplasty`, then *Run safety check*. The step chips move from saved evidence to search, reading,
    citation checking and scoring. *Ministry licence* is already verified from the government registry before
-   the model starts. Point at the cost and time: about $1.9 and 2-3 minutes on gpt-5.5.
+   the model starts. Point at the cost and time: about $0.03 and 45 s on Nemotron (Token Factory), versus
+   $0.61 and 104 s on gpt-5.5 for the same clinic.
 2. **Read the report.** Show the colour card (yellow 65), the check cards with their sources and the
    *Why this score* tab: each deducted point and the rule behind it. The model reports evidence; fixed code
    sets the colour.
@@ -45,6 +46,18 @@ Before: `python -m clinicguard.registries refresh` once, and an empty or fresh `
 6. **Honesty points.** If a clinic is not in the registry, the result is *no evidence found*, not
    wrongdoing. JCI blocks automated access, so accreditation stays a web search with a cited page. This is
    not medical advice.
+
+## Measured results
+Same clinic (Acibadem Maslak Hospital, rhinoplasty), cache off; details in `bench/RESULTS.md`.
+
+| Model | Latency | Tokens | Cost / report | Citations retrieved |
+|---|---|---|---|---|
+| gpt-5.5 (baseline) | 104 s | 99.8k | $0.61 | 100% |
+| Nemotron 3 Super on Nebius Token Factory | 44 s | 93.6k | $0.030 | 100% |
+| Repeat check, any model (evidence cache) | 0 s | 0 | $0 | 100% (stored) |
+
+Nemotron's first verdict was too optimistic (it picked a surgeon nobody named and skipped the complaint
+site); both are now rules in code for every model, and the re-run is pending.
 
 ## How it works
 - `clinicguard/agent.py`: tool-calling loop; the model chooses the checks, code enforces that every cited URL was really retrieved

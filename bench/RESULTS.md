@@ -67,6 +67,35 @@ Input: `Acibadem Maslak Hospital`, `Rhinoplasty`.
 - Wording to fix in the agent: the summary says "The evidence store already verifies ..." for the registry
   finding, because the cache note treats it like stored evidence.
 
-## Run 2: Nemotron on Nebius
+## Run 2: Nemotron 3 Super on Nebius Token Factory, 2026-12-02 14:27 (Berat's machine)
 
-_Pending: Nebius API key._
+Measured by Berat (`docs/comms/2026-12-02-1445-berat-nemotron-full-run.md`): `nvidia/nemotron-3-super-120b-a12b`,
+`Acibadem Maslak Hospital`, `Rhinoplasty`, no location, `use_cache=False`, `MAX_STEPS` 14, code on `main` with
+the registry step. Tavily ran keyless on that machine. Price $0.30 / $0.90 per 1M tokens (not yet confirmed in
+the Token Factory dashboard).
+
+| | gpt-5.5, run A (13:10, before registry) | gpt-5.5, run 3 (14:25, registry + location) | **Nemotron 3 Super (14:27)** |
+|---|---|---|---|
+| Model steps | 14 | 6 | 12 |
+| Searches / reads | 31 / 4 | n/a / n/a | 10 / 1 (+ registry) |
+| Latency | 173 s | 104 s | **44 s** |
+| Tokens (in + out) | 349,494 + 4,764 | 95,403 + 4,383 | 90,558 + 3,013 |
+| Cost / report | $1.89 | $0.61 | **$0.030** |
+| Cited and retrieved | 100% | 100% | 100% |
+| Verdict | yellow 65 | yellow 65 | green 100 (quality issue, see below) |
+
+**Cost and speed (G5 cost target < $0.20: met).** At almost the same token count as gpt-5.5 run 3, Nemotron
+costs **~20x less** ($0.030 vs $0.61) and answers **~2.4x faster** (44 s vs 104 s). Against run A: ~63x
+cheaper, ~3.9x faster, but run A predates the registry step.
+
+**Verdict (G5 "same verdict": not met yet).** The green 100 was a quality problem, not a win:
+- `surgeon_credentials: verified` for a surgeon the model chose itself; the input named no surgeon.
+- `reviews: verified` from marketing-style aggregators; it never searched the complaint platform where
+  gpt-5.5 found 23 complaints.
+
+**Fixed in code** on `feat/surgeon-registry` (commit 8039efe), so it holds for every model: with no surgeon
+named, `surgeon_credentials` is set by code to `not_found` ("ask which surgeon will operate") and the prompt
+forbids choosing one; `reviews` can only be `verified` after a complaint-platform search. Applied to run 2's
+findings, these rules give 75 (−25 for the unnamed surgeon): still green, while gpt-5.5 scored yellow 65
+because it also found a low review concern on Şikayetvar. Only a re-run of Nemotron on the fixed code shows
+whether it now finds that concern too.
