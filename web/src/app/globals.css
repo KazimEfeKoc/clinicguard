@@ -162,3 +162,19 @@ body {
 
 /* Readout digits: Plex Sans, whose plain zero reads better at display size than Atkinson's slashed one. */
 .monitor-big, .monitor-readouts dd, .ledger-num, .digits { font-family: var(--font-plex-sans), system-ui, sans-serif; }
+
+/* Landing hero: a softly focused clinic corridor behind the headline, fading into the ward's paper so the
+   text keeps full contrast on the left and the monitor sits in the light on the right. */
+.hero-photo { position: relative; isolation: isolate; }
+.hero-photo::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background:
+    linear-gradient(180deg, transparent 0%, transparent 55%, var(--color-paper) 100%),
+    linear-gradient(90deg, #edf3f2f7 0%, #edf3f2cc 36%, #edf3f222 64%, transparent 100%),
+    url(/clinic-corridor.jpg) center 45% / cover no-repeat;
+}
+@media (max-width: 1023px) {
+  .hero-photo::before { background:
+    linear-gradient(180deg, #edf3f2d9 0%, #edf3f2f2 45%, var(--color-paper) 100%),
+    url(/clinic-corridor.jpg) center top / cover no-repeat; }
+}

@@ -219,6 +219,7 @@ export default function App() {
       <Nav lang={lang} setLang={setLang} t={t} onHome={newCheck} />
       <main className="flex-1">
         {phase.kind === "result" ? <div className="pt-8" /> : (
+        <div className={phase.kind === "idle" ? "hero-photo" : ""}>
         <section className="mx-auto w-full max-w-6xl px-5 pt-10 pb-8 sm:pt-14 no-print">
           {compact ? (
             <h1 className="t-h2">{t("Check another clinic or surgeon")}</h1>
@@ -243,6 +244,7 @@ export default function App() {
             showExamples={phase.kind === "idle"}
           />
         </section>
+        </div>
         )}
 
         <div className="mx-auto w-full max-w-6xl px-5 pb-16">
