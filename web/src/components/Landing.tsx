@@ -4,16 +4,10 @@ import type { Meta } from "@/lib/api";
 import type { T } from "@/lib/content";
 
 import { beats } from "./Monitor";
-import Pathway, { Icon, type IconName } from "./Pathway";
-
-const FACT_ICONS: IconName[] = ["registry", "verify", "score", "shield"];
+import Pathway from "./Pathway";
+import TrustBand from "./TrustBand";
 
 const DOT = { green: "bg-ok", yellow: "bg-ask", red: "bg-bad" } as const;
-
-/** Translations of these strings carry <b>/<span> markup (shared with app.py); the values are our own. */
-function Html({ html, className }: { html: string; className?: string }) {
-  return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
-}
 
 export default function Landing({ t, meta, onReopen }: { t: T; meta: Meta | null; onReopen: (target: string, procedure: string) => void }) {
   const reg = meta?.registry;
@@ -33,14 +27,7 @@ export default function Landing({ t, meta, onReopen }: { t: T; meta: Meta | null
 
   return (
     <div className="space-y-20">
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {facts.map((f, i) => (
-          <li key={f} className="fact">
-            <span className="fact-icon"><Icon name={FACT_ICONS[i]} /></span>
-            <Html html={f} />
-          </li>
-        ))}
-      </ul>
+      <TrustBand facts={facts} />
 
       <section id="how-it-works" className="scroll-mt-20">
         <h2 className="t-h2">{t("How it works")}</h2>
