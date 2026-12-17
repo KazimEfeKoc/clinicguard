@@ -3,6 +3,11 @@
 import type { Meta } from "@/lib/api";
 import type { T } from "@/lib/content";
 
+import { beats } from "./Monitor";
+import Pathway, { Icon, type IconName } from "./Pathway";
+
+const FACT_ICONS: IconName[] = ["registry", "verify", "score", "shield"];
+
 const DOT = { green: "bg-ok", yellow: "bg-ask", red: "bg-bad" } as const;
 
 /** Translations of these strings carry <b>/<span> markup (shared with app.py); the values are our own. */
@@ -27,47 +32,41 @@ export default function Landing({ t, meta, onReopen }: { t: T; meta: Meta | null
   const recent = (meta?.recent ?? []).filter((r) => r.target.includes(", "));
 
   return (
-    <div className="space-y-16">
-      <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-        {facts.map((f) => (
-          <li key={f} className="bg-surface p-5 [&_b]:block [&_b]:text-[1.5625rem] [&_b]:font-semibold [&_b]:leading-tight [&_span]:mt-1 [&_span]:block [&_span]:text-[0.8125rem] [&_span]:text-ink-2">
+    <div className="space-y-20">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {facts.map((f, i) => (
+          <li key={f} className="fact">
+            <span className="fact-icon"><Icon name={FACT_ICONS[i]} /></span>
             <Html html={f} />
           </li>
         ))}
       </ul>
 
-      <section id="how-it-works" className="scroll-mt-6">
+      <section id="how-it-works" className="scroll-mt-20">
         <h2 className="t-h2">{t("How it works")}</h2>
-        <ol className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["1. Licence", "The government registry is checked first (Turkey and Poland today)."],
-            ["2. Research", "Accreditation, surgeon credentials, malpractice news, complaints and price."],
-            ["3. Verify", "Every claim must cite a page that was really read. Unsupported claims are dropped."],
-            ["4. Score", "Fixed rules turn the evidence into green, yellow or red."],
-          ].map(([b, s]) => (
-            <li key={b} className="border-t-2 border-ink pt-3">
-              <p className="font-semibold">{t(b)}</p>
-              <p className="mt-1 text-ink-2">{t(s)}</p>
-            </li>
-          ))}
-        </ol>
+        <Pathway t={t} />
       </section>
 
-      <section id="what-the-colours-mean" className="scroll-mt-6">
+      <section id="what-the-colours-mean" className="scroll-mt-20">
         <h2 className="t-h2">{t("What the colours mean")}</h2>
-        <ul className="mt-6 grid gap-4 md:grid-cols-3">
+        <ul className="mt-8 space-y-4">
           {([
-            ["green", "🟢 Low risk", "Licence and surgeon verified, no serious concerns found.", "75–100"],
-            ["yellow", "🟡 Ask before booking", "Key evidence missing or minor concerns. Ask the clinic the suggested questions.", "45–74"],
-            ["red", "🔴 Serious concerns", "A serious, sourced concern or too little evidence to trust. Review the sources.", "0–44"],
-          ] as const).map(([k, b, s, range]) => (
-            <li key={k} className="rounded-xl border border-line bg-surface p-5">
-              <p className="flex items-baseline justify-between gap-3">
-                <span className="font-semibold">{t(b).replace(/^\S+\s/, "")}</span>
-                <span className="t-small tabular-nums text-ink-3">{range}</span>
-              </p>
-              <span className={`mt-3 block h-1 rounded-full ${DOT[k]}`} aria-hidden="true" />
-              <p className="mt-3 text-ink-2">{t(s)}</p>
+            ["green", "🟢 Low risk", "Licence and surgeon verified, no serious concerns found.", "75–100", 1],
+            ["yellow", "🟡 Ask before booking", "Key evidence missing or minor concerns. Ask the clinic the suggested questions.", "45–74", 0.6],
+            ["red", "🔴 Serious concerns", "A serious, sourced concern or too little evidence to trust. Review the sources.", "0–44", 1.08],
+          ] as const).map(([k, b, s, range, spike]) => (
+            <li key={k} className={`vital tone-${k}`}>
+              <div className="vital-strip">
+                <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true" className="block h-14 w-full">
+                  <path d={beats(2, 150, 60, spike)} pathLength={1} className="trace-base" />
+                  <path d={beats(2, 150, 60, spike)} pathLength={1} className="trace-comet" />
+                </svg>
+                <span className="vital-range digits">{range}</span>
+              </div>
+              <div className="p-5">
+                <p className="t-h3">{t(b).replace(/^\S+\s/, "")}</p>
+                <p className="mt-2 text-ink-2">{t(s)}</p>
+              </div>
             </li>
           ))}
         </ul>
@@ -76,14 +75,14 @@ export default function Landing({ t, meta, onReopen }: { t: T; meta: Meta | null
       {recent.length > 0 && (
         <section>
           <h2 className="t-h2">{t("Recently checked")}</h2>
-          <ul className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {recent.map((r) => (
               <li key={r.target + r.procedure}>
-                <button className="flex w-full items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-left hover:border-ink-3"
+                <button className="recent"
                         onClick={() => onReopen(r.target, r.procedure)}>
-                  <span className={`h-2.5 w-2.5 flex-none rounded-full ${DOT[r.light] ?? "bg-line"}`} aria-hidden="true" />
+                  <span className={`recent-dot ${DOT[r.light] ?? "bg-line"}`} aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{r.target}<span className="block t-small text-ink-3">{t(r.procedure)}</span></span>
-                  <span className="tabular-nums text-ink-2">{r.points}</span>
+                  <span className="digits text-[1.25rem] font-semibold text-ink">{r.points}</span>
                 </button>
               </li>
             ))}
