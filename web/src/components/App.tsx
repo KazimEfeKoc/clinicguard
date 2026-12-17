@@ -7,10 +7,10 @@ import {
   ApiError, type Candidate, type CheckQuery, type CheckResult, type Meta,
   findSurgeons, getMeta, getSample, runCheck, signIn,
 } from "@/lib/api";
-import { type Lang, type T, LANGS, content, fullSurgeon, splitTitle, translate } from "@/lib/content";
+import { type Lang, LANGS, content, fullSurgeon, splitTitle, translate } from "@/lib/content";
 import CheckForm, { type FormState } from "./CheckForm";
 import Landing from "./Landing";
-import Monitor from "./Monitor";
+import Demo from "./Demo";
 import Nav, { Shield } from "./Nav";
 import Picker from "./Picker";
 import Progress, { type StepState, nextSteps, startSteps } from "./Progress";
@@ -226,13 +226,13 @@ export default function App() {
           ) : (
             <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
               <div className="measure">
-                <p className="inline-flex items-center gap-2 rounded-full bg-scrub-bg px-3 py-1 t-small font-semibold text-scrub">
+                <p className="hero-badge inline-flex items-center gap-2 rounded-full px-3 py-1 t-small font-semibold">
                   <Shield className="h-4 w-4" />{t("Independent pre-booking check")}
                 </p>
                 <h1 className="mt-4 t-display">{t("Is this clinic safe? Know before you book surgery abroad.")}</h1>
               </div>
-              {meta?.samples[0] && (
-                <div className="hidden lg:block"><DemoMonitor t={t} sample={meta.samples[0]} onOpen={() => openSample()} /></div>
+              {(
+                <div className="hidden lg:block"><Demo t={t} onSample={() => openSample()} /></div>
               )}
             </div>
           )}
@@ -242,8 +242,8 @@ export default function App() {
             notice={notice} onSample={meta?.samples.length ? () => openSample() : undefined}
             showExamples={phase.kind === "idle"}
           />
-          {!compact && meta?.samples[0] && (
-            <div className="mt-8 lg:hidden"><DemoMonitor t={t} sample={meta.samples[0]} onOpen={() => openSample()} /></div>
+          {!compact && (
+            <div className="mt-8 lg:hidden"><Demo t={t} onSample={() => openSample()} /></div>
           )}
         </section>
         </div>
@@ -287,25 +287,3 @@ export default function App() {
   );
 }
 
-/** The landing monitor plays the sample report: a real, recorded check, opened with one click. */
-function DemoMonitor({ t, sample, onOpen }: { t: T; sample: Meta["samples"][number]; onOpen: () => void }) {
-  return (
-    <button type="button" onClick={onOpen} className="group block w-full cursor-pointer text-left" aria-label={t("📄 See a sample report")}>
-      <Monitor
-        tone={sample.light}
-        caption={<>
-          <p className="truncate text-[1.0625rem] font-semibold text-white">{sample.name}</p>
-          <p className="t-small muted">{[sample.location, t(sample.procedure)].filter(Boolean).join(", ")}</p>
-        </>}
-        big={<p><span className="text-[3.25rem] font-bold">{sample.points}</span><span className="ml-1 text-lg muted">/ 100</span></p>}
-        readouts={[
-          { label: t("Verdict"), value: t(content.lights[sample.light].title) },
-          { label: t("Ministry licence"), value: "✓" },
-          { label: t("Cited & read"), value: "100%" },
-        ]}
-      >
-        <p className="mt-3 t-small muted underline-offset-4 group-hover:underline">{t("📄 See a sample report")}</p>
-      </Monitor>
-    </button>
-  );
-}
