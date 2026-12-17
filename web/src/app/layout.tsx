@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Atkinson_Hyperlegible_Next, IBM_Plex_Sans } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, IBM_Plex_Sans, Playfair_Display } from "next/font/google";
 import "./globals.css";
 
 /* Atkinson Hyperlegible was drawn for readers with low vision: the right voice for a patient-safety tool.
@@ -16,6 +16,13 @@ const cyrillic = IBM_Plex_Sans({
   weight: ["400", "500", "600"],
 });
 
+/* Headlines in a high-contrast serif: the voice of aesthetic medicine, kept to display sizes only. */
+const display = Playfair_Display({
+  variable: "--font-display",
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  weight: ["500", "600"],
+});
+
 export const metadata: Metadata = {
   title: "ClinicGuard · Check a clinic before you book",
   description:
@@ -25,7 +32,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${cyrillic.variable} h-full`}>
+    <html lang="en" className={`${sans.variable} ${cyrillic.variable} ${display.variable} h-full`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

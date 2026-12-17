@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export type MonitorTone = "idle" | "green" | "yellow" | "red";
 
 /** One heartbeat: baseline, P wave, QRS spike, T wave. Repeated to fill the trace. */
-function beats(count: number, w: number, h: number): string {
+export function beats(count: number, w: number, h: number, spike = 1): string {
   const mid = h * 0.62;
   let d = `M0 ${mid}`;
   for (let i = 0; i < count; i++) {
@@ -14,7 +14,7 @@ function beats(count: number, w: number, h: number): string {
       + ` Q${x + w * 0.23} ${mid - h * 0.1} ${x + w * 0.28} ${mid}`
       + ` L${x + w * 0.38} ${mid}`
       + ` L${x + w * 0.41} ${mid + h * 0.08}`
-      + ` L${x + w * 0.45} ${h * 0.06}`
+      + ` L${x + w * 0.45} ${mid - (mid - h * 0.06) * spike}`
       + ` L${x + w * 0.49} ${mid + h * 0.22}`
       + ` L${x + w * 0.52} ${mid}`
       + ` L${x + w * 0.64} ${mid}`
