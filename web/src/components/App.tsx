@@ -7,10 +7,11 @@ import {
   ApiError, type Candidate, type CheckQuery, type CheckResult, type Meta,
   findSurgeons, getMeta, getSample, runCheck, signIn,
 } from "@/lib/api";
-import { type Lang, LANGS, content, fullSurgeon, splitTitle, translate } from "@/lib/content";
+import { type Lang, type T, LANGS, content, fullSurgeon, splitTitle, translate } from "@/lib/content";
 import CheckForm, { type FormState } from "./CheckForm";
 import Landing from "./Landing";
-import Nav from "./Nav";
+import Monitor from "./Monitor";
+import Nav, { Shield } from "./Nav";
 import Picker from "./Picker";
 import Progress, { type StepState, nextSteps, startSteps } from "./Progress";
 import ReportView from "./ReportView";
@@ -222,11 +223,17 @@ export default function App() {
           {compact ? (
             <h1 className="t-h2">{t("Check another clinic or surgeon")}</h1>
           ) : (
-            <div className="measure">
-              <h1 className="t-display">{t("Is this clinic safe? Know before you book surgery abroad.")}</h1>
-              <p className="mt-4 text-lg text-ink-2">
-                {t("ClinicGuard checks a clinic or surgeon against government licence registries, international accreditation, malpractice news and patient complaints, then links every claim to the page it came from.")}
-              </p>
+            <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
+              <div className="measure">
+                <p className="inline-flex items-center gap-2 rounded-full bg-scrub-bg px-3 py-1 t-small font-semibold text-scrub">
+                  <Shield className="h-4 w-4" />{t("Independent pre-booking check")}
+                </p>
+                <h1 className="mt-4 t-display">{t("Is this clinic safe? Know before you book surgery abroad.")}</h1>
+                <p className="mt-4 text-lg text-ink-2">
+                  {t("ClinicGuard checks a clinic or surgeon against government licence registries, international accreditation, malpractice news and patient complaints, then links every claim to the page it came from.")}
+                </p>
+              </div>
+              {meta?.samples[0] && <DemoMonitor t={t} sample={meta.samples[0]} onOpen={() => openSample()} />}
             </div>
           )}
           <CheckForm
@@ -273,5 +280,28 @@ export default function App() {
         </div>
       </footer>
     </>
+  );
+}
+
+/** The landing monitor plays the sample report: a real, recorded check, opened with one click. */
+function DemoMonitor({ t, sample, onOpen }: { t: T; sample: Meta["samples"][number]; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="group block w-full cursor-pointer text-left" aria-label={t("📄 See a sample report")}>
+      <Monitor
+        tone={sample.light}
+        caption={<>
+          <p className="truncate text-[1.0625rem] font-semibold text-white">{sample.name}</p>
+          <p className="t-small muted">{[sample.location, t(sample.procedure)].filter(Boolean).join(", ")}</p>
+        </>}
+        big={<p><span className="text-[3.25rem] font-bold">{sample.points}</span><span className="ml-1 text-lg muted">/ 100</span></p>}
+        readouts={[
+          { label: t("Verdict"), value: t(content.lights[sample.light].title) },
+          { label: t("Ministry licence"), value: "✓" },
+          { label: t("Cited & read"), value: "100%" },
+        ]}
+      >
+        <p className="mt-3 t-small muted underline-offset-4 group-hover:underline">{t("📄 See a sample report")}</p>
+      </Monitor>
+    </button>
   );
 }

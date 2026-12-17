@@ -23,3 +23,10 @@ def no_report_translation_calls(monkeypatch):
 def no_surgeon_search(monkeypatch):
     """App tests never search for same-name surgeons; tests/test_surgeons.py tests the real function."""
     monkeypatch.setattr("clinicguard.surgeons.find_candidates", lambda *a, **k: [])
+
+
+@pytest.fixture(autouse=True)
+def no_local_access_settings(monkeypatch):
+    """A password or daily limit in the developer's .env must not change what tests see."""
+    for name in ("CLINICGUARD_PASSWORD", "CLINICGUARD_DAILY_LIMIT"):
+        monkeypatch.setenv(name, "")
