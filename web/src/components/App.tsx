@@ -230,11 +230,10 @@ export default function App() {
                   <Shield className="h-4 w-4" />{t("Independent pre-booking check")}
                 </p>
                 <h1 className="mt-4 t-display">{t("Is this clinic safe? Know before you book surgery abroad.")}</h1>
-                <p className="mt-4 text-lg text-ink-2">
-                  {t("ClinicGuard checks a clinic or surgeon against government licence registries, international accreditation, malpractice news and patient complaints, then links every claim to the page it came from.")}
-                </p>
               </div>
-              {meta?.samples[0] && <DemoMonitor t={t} sample={meta.samples[0]} onOpen={() => openSample()} />}
+              {meta?.samples[0] && (
+                <div className="hidden lg:block"><DemoMonitor t={t} sample={meta.samples[0]} onOpen={() => openSample()} /></div>
+              )}
             </div>
           )}
           <CheckForm
@@ -243,6 +242,9 @@ export default function App() {
             notice={notice} onSample={meta?.samples.length ? () => openSample() : undefined}
             showExamples={phase.kind === "idle"}
           />
+          {!compact && meta?.samples[0] && (
+            <div className="mt-8 lg:hidden"><DemoMonitor t={t} sample={meta.samples[0]} onOpen={() => openSample()} /></div>
+          )}
         </section>
         </div>
         )}
