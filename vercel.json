@@ -6,6 +6,7 @@
     },
     "api": {
       "root": ".",
+      "entrypoint": "server.main:app",
       "functions": {
         "server/main.py": {
           "maxDuration": 300,
