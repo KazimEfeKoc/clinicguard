@@ -1,0 +1,12 @@
+# Never upload secrets or local state to Vercel. data/ is rebuilt on every deploy (tools/build_registry.py).
+.env
+.env.*
+.streamlit/secrets.toml
+.venv/
+data/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+web/node_modules/
+web/.next/
+bench/results*.csv
