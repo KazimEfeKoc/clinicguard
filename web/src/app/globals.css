@@ -322,3 +322,31 @@ body {
 @media (max-width: 767px) { .vital > div:last-child { border-left: 0; border-top: 3px solid var(--trace); } }
 .demo-checks li.is-off { color: #f7d9a3; }
 .is-off .demo-tick { background: #f7b84b; border-color: #f7b84b; color: #0b1d1f; animation: pop 320ms cubic-bezier(.2,1.6,.4,1); }
+
+/* Trust band: four seals on one deep teal band. Champagne rings, numbers count up once in view. */
+.trust { display: grid; gap: 0; border-radius: 24px; overflow: hidden; color: #d7ece8;
+  background: radial-gradient(80% 140% at 0% 0%, #17403d 0%, transparent 60%), radial-gradient(70% 120% at 100% 100%, #2a2a22 0%, transparent 55%), var(--color-monitor);
+  box-shadow: 0 0 0 1px #1f3b3c, 0 30px 60px -36px #0b1d1fcc; }
+@media (min-width: 640px) { .trust { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) { .trust { grid-template-columns: repeat(4, 1fr); } }
+.trust li { position: relative; padding: 1.75rem 1.5rem 1.9rem; opacity: 0; transform: translateY(8px); transition: opacity 600ms, transform 600ms cubic-bezier(.2,.7,.2,1); }
+.trust.is-seen li { opacity: 1; transform: none; }
+.trust li + li::before { content: ""; position: absolute; left: 0; top: 1.75rem; bottom: 1.75rem; width: 1px; background: linear-gradient(transparent, #ffffff1f, transparent); }
+@media (max-width: 639px) { .trust li + li::before { left: 1.5rem; right: 1.5rem; top: 0; bottom: auto; width: auto; height: 1px; background: linear-gradient(90deg, transparent, #ffffff1f, transparent); } }
+.trust-seal { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 999px; color: #e9d4bf;
+  background: radial-gradient(circle at 35% 30%, #ffffff14, transparent 60%), #0f2a2b;
+  box-shadow: 0 0 0 1.5px #b8916f, 0 0 0 5px #b8916f1f, 0 8px 20px -10px #000; }
+.trust-head { margin-top: 1.1rem; font-family: var(--font-plex-sans), system-ui, sans-serif; font-size: 2rem; font-weight: 700; line-height: 1.1; color: #fff;
+  font-variant-numeric: tabular-nums; }
+.trust-text { margin-top: 0.45rem; font-size: 0.875rem; line-height: 1.5; color: #9fbfba; max-width: 30ch; }
+@media (prefers-reduced-motion: reduce) { .trust li { opacity: 1; transform: none; transition: none; } }
+@media (max-width: 639px) {
+  .trust { grid-template-columns: 1fr 1fr; }
+  .trust li { padding: 1.25rem 1rem 1.35rem; }
+  .trust li + li::before { display: none; }
+  .trust li:nth-child(n+3) { border-top: 1px solid #ffffff14; }
+  .trust li:nth-child(even) { border-left: 1px solid #ffffff14; }
+  .trust-head { font-size: 1.4rem; }
+  .trust-text { font-size: 0.8125rem; }
+  .trust-seal { width: 2.6rem; height: 2.6rem; }
+}
