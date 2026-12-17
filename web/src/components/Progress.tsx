@@ -2,6 +2,8 @@
 
 import { type T, content } from "@/lib/content";
 
+import Monitor from "./Monitor";
+
 export type StepState = { done: string[]; active: string; searches: number; reads: number; cached: string; registry: boolean };
 
 export const startSteps = (): StepState =>
@@ -33,12 +35,21 @@ export function nextSteps(s: StepState, msg: string, t: T): StepState {
 }
 
 export default function Progress({ t, steps }: { t: T; steps: StepState }) {
-  let counts = t("{n} searches · {m} pages read", { n: steps.searches, m: steps.reads });
-  if (steps.cached) counts += ` · ${steps.cached}`;
+  const visible = content.steps.filter((s) => s.key !== "registry" || steps.registry);
+  const active = visible.find((s) => s.key === steps.active);
   return (
-    <div className="max-w-md rounded-xl border border-line bg-surface p-5" role="status" aria-live="polite">
-      <ol className="space-y-3">
-        {content.steps.filter((s) => s.key !== "registry" || steps.registry).map((s) => {
+    <div className="grid max-w-4xl gap-6 md:grid-cols-[1fr_17rem]" role="status" aria-live="polite">
+      <Monitor
+        busy
+        caption={<p className="text-[1.0625rem] font-semibold text-white">{t(active?.label ?? "Thinking…")}</p>}
+        readouts={[
+          { label: t("Searching sources"), value: steps.searches },
+          { label: t("Reading primary sources"), value: steps.reads },
+          ...(steps.cached ? [{ label: t("Saved evidence"), value: steps.cached }] : []),
+        ]}
+      />
+      <ol className="space-y-3 self-center">
+        {visible.map((s) => {
           const cls = steps.done.includes(s.key) ? "step-done" : s.key === steps.active ? "step-active" : "";
           return (
             <li key={s.key} className={`flex items-center gap-3 ${cls ? "text-ink" : "text-ink-3"} ${cls}`}>
@@ -54,7 +65,6 @@ export default function Progress({ t, steps }: { t: T; steps: StepState }) {
           );
         })}
       </ol>
-      <p className="mt-4 border-t border-line-2 pt-3 t-small text-ink-3">{counts}</p>
     </div>
   );
 }

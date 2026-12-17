@@ -5,6 +5,8 @@ import { useState } from "react";
 import type { CheckResult, Finding } from "@/lib/api";
 import { type Lang, type T, content, domain, isGov } from "@/lib/content";
 
+import Monitor from "./Monitor";
+
 const TONE = {
   green: { text: "text-ok", bg: "bg-ok-bg", bar: "bg-ok" },
   yellow: { text: "text-ask", bg: "bg-ask-bg", bar: "bg-ask" },
@@ -92,24 +94,31 @@ export default function ReportView({ t, lang, result, onNew }: { t: T; lang: Lan
         </section>
       ) : (
         <>
-          <section className={`relative overflow-hidden rounded-xl border border-line bg-surface`}>
-            <div className={`absolute inset-y-0 left-0 w-1.5 ${tone.bar}`} aria-hidden="true" />
-            <div className="grid gap-6 p-6 pl-8 sm:grid-cols-[auto_1fr] sm:items-center">
-              <p className={`${tone.text} leading-none`} aria-label={`${risk.points} / 100`}>
-                <span className="text-[4.25rem] font-semibold tracking-tight tabular-nums">{risk.points}</span>
-                <span className="ml-1 text-xl text-ink-3">/ 100</span>
-              </p>
-              <div>
-                <h2 id="verdict-title" className="t-h2">
-                  <span className={tone.text}>{t(light.title)}</span>
-                  <span className="text-ink-3"> · </span>{name}
-                </h2>
-                <p className="mt-1 t-small text-ink-3">{[query.location, t(query.procedure)].filter(Boolean).join(", ")}</p>
-                <p className="mt-1 text-ink-2">{t(light.text)}</p>
-                <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Summary">
-                  {tags.map((x) => <li key={x} className={`rounded-full px-2.5 py-0.5 t-small ${tone.bg}`}>{x}</li>)}
-                </ul>
-              </div>
+          <section aria-labelledby="verdict-title">
+            <Monitor
+              tone={risk.light}
+              caption={<>
+                <h2 id="verdict-title" className="text-[1.5625rem] font-bold leading-tight text-white">{name}</h2>
+                <p className="mt-0.5 t-small muted">{[query.location, t(query.procedure)].filter(Boolean).join(", ")}</p>
+              </>}
+              big={
+                <p aria-label={`${risk.points} / 100`}>
+                  <span className="text-[4.25rem] font-bold tracking-tight">{risk.points}</span>
+                  <span className="ml-1 text-xl muted">/ 100</span>
+                </p>
+              }
+              readouts={[
+                { label: t("Verdict"), value: t(light.title) },
+                { label: t("Verified"), value: report.findings.filter((f) => f.status === "verified").length },
+                { label: t("Cited & read"), value: allUrls.length },
+                ...(allUrls.some(isGov) ? [{ label: t("Government registry"), value: "✓" }] : []),
+              ]}
+            />
+            <div className={`mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-4 py-3 ${tone.bg}`}>
+              <p className={`font-semibold ${tone.text}`}>{t(light.text)}</p>
+              <ul className="flex flex-wrap gap-1.5" aria-label="Summary">
+                {tags.map((x) => <li key={x} className="rounded-full bg-surface/70 px-2.5 py-0.5 t-small">{x}</li>)}
+              </ul>
             </div>
           </section>
 

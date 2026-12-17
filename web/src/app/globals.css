@@ -1,27 +1,32 @@
 @import "tailwindcss";
 
-/* ClinicGuard tokens. Colour is reserved for evidence: green, amber and red only ever mean a verdict or a
-   finding's status. Everything else is ink on cool paper, so the result is the loudest thing on screen. */
+/* ClinicGuard tokens: a clinical ward. Cool sterile paper, deep scrub-teal ink, and one patient monitor.
+   Green, amber and red only ever mean a verdict or a finding's status. */
 @theme {
-  --color-ink: #1b2a41;
-  --color-ink-2: #46546b;
-  --color-ink-3: #6b778a;
-  --color-paper: #f7f8fa;
+  --color-ink: #10292c;
+  --color-ink-2: #45605f;
+  --color-ink-3: #6b8584;
+  --color-paper: #edf3f2;
   --color-surface: #ffffff;
-  --color-line: #d9dee7;
-  --color-line-2: #e9ecf2;
+  --color-line: #cfdedc;
+  --color-line-2: #e2ecea;
   --color-ok: #1a7f4b;
   --color-ok-bg: #e8f4ed;
   --color-ask: #a15c00;
   --color-ask-bg: #fbf1e3;
   --color-bad: #b42318;
   --color-bad-bg: #fbeae8;
-  --font-sans: var(--font-plex-sans), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-serif: var(--font-plex-serif), "Songti SC", "SimSun", Georgia, serif;
+  --color-scrub: #0d6b61;
+  --color-scrub-2: #0a564e;
+  --color-scrub-bg: #dcefeb;
+  --color-monitor: #0b1d1f;
+  --font-sans: var(--font-atkinson), var(--font-plex-sans), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: var(--font-atkinson), var(--font-plex-sans), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 html {
-  background: var(--color-paper);
+  background: var(--color-paper)
+    radial-gradient(60rem 28rem at 85% -6rem, #d6ebe7 0%, transparent 70%) no-repeat;
   color: var(--color-ink);
   scroll-behavior: smooth;
 }
@@ -34,7 +39,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--color-scrub);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -62,7 +67,7 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2346546b' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 0.85rem center; }
 .field input:hover, .field select:hover { border-color: var(--color-ink-3); }
-.field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; border-color: var(--color-ink); }
+.field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--color-scrub); outline-offset: 0; border-color: var(--color-scrub); }
 .field input::placeholder { color: var(--color-ink-3); }
 
 .btn {
@@ -71,8 +76,8 @@ body {
   transition: background-color 120ms, border-color 120ms;
 }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-primary { background: var(--color-ink); color: #fff; }
-.btn-primary:hover:not(:disabled) { background: #26385a; }
+.btn-primary { background: var(--color-scrub); color: #fff; box-shadow: 0 1px 0 #ffffff33 inset, 0 6px 16px -8px #0d6b61aa; }
+.btn-primary:hover:not(:disabled) { background: var(--color-scrub-2); }
 .btn-quiet { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-line); }
 .btn-quiet:hover:not(:disabled) { border-color: var(--color-ink-3); }
 .btn-link { color: var(--color-ink-2); text-decoration: underline; text-underline-offset: 3px; padding: 0; min-height: 0; }
@@ -93,15 +98,67 @@ body {
 
 /* Progress steps */
 .step-dot { width: 1.15rem; height: 1.15rem; border-radius: 999px; border: 1.5px solid var(--color-line); display: grid; place-items: center; flex: none; }
-.step-done .step-dot { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
-.step-active .step-dot { border-color: var(--color-ink); border-top-color: transparent; animation: spin 0.9s linear infinite; }
+.step-done .step-dot { background: var(--color-scrub); border-color: var(--color-scrub); color: #fff; }
+.step-active .step-dot { border-color: var(--color-scrub); border-top-color: transparent; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* The verdict appears once, with one deliberate reveal: the score counts up as the rule finishes. */
 @keyframes settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .reveal { animation: settle 420ms cubic-bezier(.2,.7,.2,1) both; }
 
+/* The patient monitor. One orchestrated effect: a bright sweep travels the trace; it speeds up while a check
+   runs and takes the verdict's colour once scored. */
+.monitor {
+  --trace: #62f0c4;
+  position: relative; border-radius: 20px; padding: 1.1rem 1.25rem 1rem; color: #d7ece8;
+  background: radial-gradient(120% 90% at 50% 0%, #12302f 0%, var(--color-monitor) 65%);
+  box-shadow: 0 0 0 1px #1f3b3c, 0 0 0 7px #dfe9e7, 0 0 0 8px #c3d4d1, 0 24px 48px -24px #0b1d1f99;
+}
+.monitor.tone-green { --trace: #4fe39b; }
+.monitor.tone-yellow { --trace: #f7b84b; }
+.monitor.tone-red { --trace: #ff6f61; }
+.monitor-screen {
+  border-radius: 10px; overflow: hidden;
+  background-image:
+    linear-gradient(#ffffff0d 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff0d 1px, transparent 1px);
+  background-size: 100% 20px, 30px 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.trace-base, .trace-comet { fill: none; stroke: var(--trace); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.trace-base { stroke-width: 1.5; opacity: 0.2; }
+.trace-comet {
+  stroke-width: 2.25; stroke-dasharray: 0.24 0.76; stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 4px var(--trace)) drop-shadow(0 0 10px var(--trace));
+  animation: sweep 3.6s linear infinite;
+}
+.monitor.is-busy .trace-comet { animation-duration: 1.5s; }
+@keyframes sweep { to { stroke-dashoffset: 0; } }
+.monitor-live { width: 0.55rem; height: 0.55rem; border-radius: 999px; background: var(--trace); flex: none; margin-top: 0.35rem;
+  box-shadow: 0 0 0 0 var(--trace); animation: live 1.8s ease-out infinite; }
+.monitor.is-busy .monitor-live { animation-duration: 0.75s; }
+@keyframes live { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--trace) 60%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.monitor-big { color: var(--trace); font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 0 18px color-mix(in srgb, var(--trace) 45%, transparent); }
+.monitor-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.75rem 1.25rem;
+  margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid #ffffff14; font-variant-numeric: tabular-nums; }
+.monitor-readouts dt { font-size: 0.8125rem; color: #8fb3ae; }
+.monitor-readouts dd { font-size: 1.125rem; font-weight: 600; color: #eef8f6; }
+.monitor .muted { color: #8fb3ae; }
+
+@media (prefers-reduced-motion: reduce) {
+  .trace-comet { animation: none; stroke-dasharray: none; opacity: 0.9; }
+  .monitor-live { animation: none; }
+}
+
 @media print {
   .no-print { display: none !important; }
   html { background: #fff; }
+  .monitor { background: #fff; color: #000; box-shadow: 0 0 0 1px #999; }
+  .monitor-screen { display: none; }
+  .monitor-readouts dt, .monitor .muted { color: #444; }
+  .monitor-readouts dd { color: #000; }
 }
+
+/* Readout digits: Plex Sans, whose plain zero reads better at display size than Atkinson's slashed one. */
+.monitor-big, .monitor-readouts dd, .ledger-num, .digits { font-family: var(--font-plex-sans), system-ui, sans-serif; }
