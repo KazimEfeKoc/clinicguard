@@ -178,3 +178,57 @@ body {
     linear-gradient(180deg, #edf3f2d9 0%, #edf3f2f2 45%, var(--color-paper) 100%),
     url(/clinic-corridor.jpg) center top / cover no-repeat; }
 }
+
+/* The check capsule: one compact row. A teal light runs around its rim while you type and while a check runs. */
+@property --rim { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.capsule {
+  --rim-on: 0;
+  position: relative; display: grid; grid-template-columns: 1.25fr 1.45fr 1fr auto; align-items: stretch;
+  padding: 6px; border-radius: 20px; background: #ffffffe6; backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px var(--color-line), 0 18px 40px -24px #0b1d1f59;
+  transition: box-shadow 200ms;
+}
+.capsule::before {
+  content: ""; position: absolute; inset: -1.5px; border-radius: 21.5px; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--rim), transparent 0 55%, #3fd6ad 75%, var(--color-scrub) 85%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0; transition: opacity 250ms; animation: rim 2.8s linear infinite;
+}
+.capsule:focus-within::before, .capsule.is-busy::before { opacity: 1; }
+.capsule.is-busy::before { animation-duration: 1.1s; }
+.capsule:focus-within { box-shadow: 0 0 0 1px transparent, 0 22px 50px -22px #0d6b6166; }
+@keyframes rim { to { --rim: 360deg; } }
+.seg { position: relative; min-width: 0; padding: 0.55rem 1rem; border-radius: 14px; transition: background-color 150ms; cursor: text; }
+.seg + .seg::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: var(--color-line); }
+.seg:hover { background: #f3f8f7; }
+.seg:focus-within { background: var(--color-scrub-bg); }
+.seg:focus-within::before, .seg:focus-within + .seg::before, .seg:hover::before, .seg:hover + .seg::before { opacity: 0; }
+.seg label { display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-ink-2); letter-spacing: 0.01em; }
+.seg input, .seg select { width: 100%; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--color-ink); height: 1.75rem; padding: 0; outline: none; appearance: none; cursor: pointer; }
+.seg input { cursor: text; }
+.seg input::placeholder { color: var(--color-ink-3); }
+.seg select.seg-title { width: auto; field-sizing: content; max-width: 6.5rem; flex: none; font-weight: 600; color: var(--color-scrub); }
+.capsule-go {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0 1.5rem; margin-left: 4px;
+  border-radius: 14px; background: var(--color-scrub); color: #fff; font-weight: 700; font-size: 1.0625rem; cursor: pointer;
+  box-shadow: 0 8px 20px -10px #0d6b61cc; transition: background-color 150ms, transform 150ms;
+}
+.capsule-go::after { content: ""; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent 30%, #ffffff55 50%, transparent 70%); transition: transform 600ms; }
+.capsule-go:hover:not(:disabled) { background: var(--color-scrub-2); }
+.capsule-go:hover:not(:disabled)::after { transform: translateX(120%); }
+.capsule-go:active:not(:disabled) { transform: scale(0.97); }
+.capsule-go:disabled { opacity: 0.6; cursor: progress; }
+.chip { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2rem; padding: 0 0.8rem; border-radius: 999px; font-size: 0.875rem;
+  background: #ffffffcc; border: 1px solid var(--color-line); color: var(--color-ink-2); cursor: pointer; transition: border-color 150ms, color 150ms; }
+.chip:hover { border-color: var(--color-scrub); color: var(--color-ink); }
+.chip-dot { width: 0.45rem; height: 0.45rem; border-radius: 999px; background: var(--color-ok); box-shadow: 0 0 0 3px #1a7f4b22; }
+.chip-input { height: 2rem; padding: 0 0.75rem; border-radius: 999px; border: 1px solid var(--color-line); background: #fff; font: inherit; font-size: 0.875rem; color: var(--color-ink); }
+.chip-input:focus-visible { outline: 2px solid var(--color-scrub); outline-offset: 0; }
+@media (max-width: 767px) {
+  .capsule { grid-template-columns: 1fr; }
+  .seg + .seg::before { left: 1rem; right: 1rem; top: 0; bottom: auto; width: auto; height: 1px; }
+  .capsule-go { justify-content: center; min-height: 3rem; margin: 4px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .capsule::before { animation: none; background: var(--color-scrub); } }
