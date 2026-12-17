@@ -320,3 +320,5 @@ body {
 @media (min-width: 768px) { .vital { grid-template-columns: 22rem 1fr; align-items: stretch; } .vital-strip { display: flex; align-items: center; } }
 .vital > div:last-child { display: flex; flex-direction: column; justify-content: center; border-left: 3px solid var(--trace); }
 @media (max-width: 767px) { .vital > div:last-child { border-left: 0; border-top: 3px solid var(--trace); } }
+.demo-checks li.is-off { color: #f7d9a3; }
+.is-off .demo-tick { background: #f7b84b; border-color: #f7b84b; color: #0b1d1f; animation: pop 320ms cubic-bezier(.2,1.6,.4,1); }

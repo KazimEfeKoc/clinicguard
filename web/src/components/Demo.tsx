@@ -7,14 +7,17 @@ import { type T, content } from "@/lib/content";
 import Monitor from "./Monitor";
 
 const CHECKS = ["clinic_license", "accreditation", "surgeon_credentials", "malpractice_news", "reviews"];
-const SCORE = 90;
+const SCORE = 65;
+/** Like the recorded sample: no surgeon named, so that check finds no evidence (-25) and one low concern (-10). */
+const MISSING = "surgeon_credentials";
+const CONCERN = "reviews";
 const STEP_MS = 700;
 
 type Phase = "idle" | "running" | "done";
 
 /**
  * The landing demo: example data, not a real clinic. Press the button, the checks tick one by one while the
- * pulse races, then the monitor settles on a green 90. The real recorded report stays one click away.
+ * pulse races, then the monitor settles on an amber 65, the same result as the recorded sample report. The real recorded report stays one click away.
  */
 export default function Demo({ t, onSample }: { t: T; onSample?: () => void }) {
   const [phase, setPhase] = useState<Phase>("idle");
@@ -43,7 +46,7 @@ export default function Demo({ t, onSample }: { t: T; onSample?: () => void }) {
   const done = phase === "done";
   return (
     <Monitor
-      tone={done ? "green" : "idle"}
+      tone={done ? "yellow" : "idle"}
       busy={phase === "running"}
       caption={<>
         <p className="text-[1.0625rem] font-semibold text-white">{t("Demo clinic")}</p>
@@ -63,16 +66,18 @@ export default function Demo({ t, onSample }: { t: T; onSample?: () => void }) {
     >
       <ul className="demo-checks">
         {CHECKS.map((c, i) => (
-          <li key={c} className={i < ticked ? "is-on" : phase === "running" && i === ticked ? "is-now" : ""}>
+          <li key={c} className={i < ticked ? (c === MISSING || c === CONCERN ? "is-off" : "is-on") : phase === "running" && i === ticked ? "is-now" : ""}>
             <span className="demo-tick" aria-hidden="true">
-              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m2.5 6.2 2.2 2.2 4.8-4.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d={c === MISSING ? "M3 6h6" : c === CONCERN ? "M6 2.8v4M6 9.2v.1" : "m2.5 6.2 2.2 2.2 4.8-4.9"} strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </span>
             {t(content.checkLabels[c])}
           </li>
         ))}
       </ul>
       <div className="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-3 t-small">
-        {done ? <span className="font-semibold text-[#4fe39b]">{t(content.lights.green.title)}</span> : <span />}
+        {done ? <span className="font-semibold text-[#f7b84b]">{t(content.lights.yellow.title)}</span> : <span />}
         <span className="flex gap-4">
           {done && <button type="button" className="muted underline-offset-4 hover:underline" onClick={run}>↻ {t("Run again")}</button>}
           {onSample && <button type="button" className="muted underline-offset-4 hover:underline" onClick={onSample}>{t("📄 See a sample report")}</button>}
