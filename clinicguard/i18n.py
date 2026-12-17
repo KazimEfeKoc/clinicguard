@@ -1,7 +1,13 @@
 """UI strings in Turkish (G2). English text is the key, so the English UI needs no table and a missing
 translation falls back to English. Clinic data, model findings and values sent to the agent stay as they are."""
 
-LANGS = {"en": "English", "tr": "Türkçe"}
+import json
+from pathlib import Path
+
+# picker order as chosen by the product owner; names shown in their own language
+LANGS = {"en": "English", "de": "Deutsch", "tr": "Türkçe", "ru": "Русский", "es": "Español", "zh": "中文"}
+LOCALES_DIR = Path(__file__).resolve().parent / "locales"  # de/ru/es/zh tables, same English keys as TR
+# after adding a string to TR, refresh the other tables with: python tools/translate_ui.py
 
 TR = {
     # navigation and hero
@@ -137,6 +143,7 @@ TR = {
     "The advisor needs a model key ({missing} in `.env`). The report above is complete without it.":
         "Danışman için bir model anahtarı gerekir (`.env` içinde {missing}). Yukarıdaki rapor onsuz da tamdır.",
     "Ask a follow-up question": "Bir takip sorusu sorun",
+    "Ask": "Sor",
     "Thinking…": "Düşünüyor…",
     "The advisor is unavailable right now ({err}).": "Danışman şu anda kullanılamıyor ({err}).",
     "What should I ask about the surgeon?": "Cerrah hakkında ne sormalıyım?",
@@ -218,6 +225,39 @@ TR = {
     "Tummy tuck": "Karın germe", "BBL": "BBL (Brezilya popo kaldırma)", "Mommy makeover": "Anne estetiği",
     "Facelift": "Yüz germe", "Eyelid surgery": "Göz kapağı estetiği", "Dental veneers": "Diş kaplama",
     "Dental implants": "Diş implantı", "Gastric sleeve": "Tüp mide",
+    # search form: separate clinic and surgeon fields, city picks the country
+    "Clinic": "Klinik",
+    "Surgeon": "Cerrah",
+    "e.g. Acibadem Maslak Hospital": "örn. Acıbadem Maslak Hastanesi",
+    "e.g. Jane Doe": "örn. Ayşe Yılmaz",
+    "Enter both. Many surgeons share a name, so the clinic tells us which one you mean.":
+        "İkisini de girin. Aynı adı taşıyan çok sayıda cerrah olabilir; klinik, hangisini kastettiğinizi belirler.",
+    "Press Enter: a known city selects its country.": "Enter'a basın: bilinen bir şehir ülkeyi kendiliğinden seçer.",
+    "Enter both the clinic and the surgeon's name.": "Hem kliniği hem de cerrahın adını girin.",
+    "Title": "Unvan",
+    "⬇ Run log (cost, time, tokens)": "⬇ Çalıştırma kaydı (maliyet, süre, token)",
+    "Pick the surgeon's title as the clinic writes it.": "Cerrahın unvanını kliniğin yazdığı gibi seçin.",
+    "Dr.": "Dr.",
+    "Prof. Dr.": "Prof. Dr.",
+    "Assoc. Prof. Dr.": "Doç. Dr.",
+    "Asst. Prof. Dr.": "Dr. Öğr. Üyesi",
+    "Op. Dr. (surgeon, Turkey)": "Op. Dr.",
+    "Uzm. Dr. (specialist, Turkey)": "Uzm. Dr.",
+    "Dr. med. (Germany, Switzerland)": "Dr. med. (Almanya, İsviçre)",
+    "Mr. (surgeon, UK and Ireland)": "Mr. (cerrah, İngiltere ve İrlanda)",
+    "Ms. (surgeon, UK and Ireland)": "Ms. (cerrah, İngiltere ve İrlanda)",
+    "Translating the report…": "Rapor çevriliyor…",
+    "Translated automatically from the English report. Names and sources are unchanged.": "İngilizce rapordan otomatik olarak çevrildi. İsimler ve kaynaklar değiştirilmedi.",
+    "Looking for the surgeon at this clinic…": "Cerrah bu klinikte aranıyor…",
+    "We found {n} doctors with this name. Which one do you mean?": "Bu isimde {n} doktor bulduk. Hangisini kastediyorsunuz?",
+    "Check this surgeon": "Bu cerrahı kontrol et",
+    "None of these: check the name as I typed it": "Hiçbiri değil: yazdığım ismi kontrol et",
+    "No match found": "Eşleşme bulunamadı",
+    "We could not find {name} in the government registries or in public sources. Check the spelling of the "
+    "clinic and the surgeon, and add the city.": "{name} devlet kayıtlarında ve kamuya açık kaynaklarda "
+                                                 "bulunamadı. Klinik ve cerrah adının yazımını kontrol edin, şehri "
+                                                 "de ekleyin.",
+    "What was searched": "Nelere bakıldı",
     # access gate (auth.py)
     "🔒 New checks are invite-only during the beta. The sample report and clinics checked recently stay open to "
     "everyone.": "🔒 Beta sürecinde yeni kontroller davetle yapılabiliyor. Örnek rapor ve yakın zamanda kontrol edilen "
@@ -237,6 +277,16 @@ TR = {
 }
 
 
+def _load(code: str) -> dict:
+    try:
+        return json.loads((LOCALES_DIR / f"{code}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+TABLES = {"tr": TR, **{code: _load(code) for code in LANGS if code not in ("en", "tr")}}
+
+
 def translate(text: str, lang: str, **values) -> str:
-    out = TR.get(text, text) if lang == "tr" else text
+    out = TABLES.get(lang, {}).get(text, text) if lang != "en" else text
     return out.format(**values) if values else out

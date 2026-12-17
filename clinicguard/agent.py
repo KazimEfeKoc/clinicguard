@@ -157,11 +157,19 @@ def _registry_hits(target: str, city: str | None = None, source: str | None = No
 
 
 SURGEON_TITLES = {"dr", "op", "prof", "doc", "uzm"}  # Dr., Op. Dr., Prof. Dr., Doç. Dr., Uzm. Dr.
+COURTESY_TITLES = {"mr", "ms", "mrs", "miss"}  # UK and Irish consultant surgeons drop "Dr."
 
 
 def looks_like_surgeon(target: str) -> bool:
     words = entity_key(target).split()
     return bool(words) and words[0] in SURGEON_TITLES
+
+
+def as_surgeon(name: str) -> str:
+    """Name from the separate surgeon field, with a 'Dr.' title when none is given, so the surgeon rules apply."""
+    name = name.strip()
+    first = entity_key(name).split()[:1]
+    return name if not name or names_surgeon(name) or set(first) & COURTESY_TITLES else f"Dr. {name}"
 
 
 def names_surgeon(target: str) -> bool:
@@ -245,10 +253,14 @@ def _finalise(findings: list[dict], seen_urls: set[str]) -> list[dict]:
 def run(target: str, procedure: str, provider_name: str = "nebius",
         on_event: Callable[[str], None] | None = None,
         client: OpenAI | None = None, tavily: Tavily | None = None,
-        use_cache: bool = True, store: Store | None = None, location: str = "") -> RunResult:
-    """Investigate a clinic. With use_cache, fresh findings from the evidence store are reused and only
-    missing or expired checks are researched. The benchmark passes use_cache=False for a fair comparison.
-    `location` ("Istanbul, Turkey") goes to the model and scopes the registry; the cache key stays the name."""
+        use_cache: bool = True, store: Store | None = None, location: str = "",
+        surgeon: str = "") -> RunResult:
+    """Investigate a clinic and/or a surgeon. With use_cache, fresh findings from the evidence store are reused
+    and only missing or expired checks are researched. The benchmark passes use_cache=False for a fair comparison.
+    `location` ("Istanbul, Turkey") goes to the model and scopes the registry. `surgeon` is a separate name
+    field (a "Dr." title is added when missing); `target` may then be empty. The cache key is clinic + surgeon."""
+    clinic, surgeon = target.strip(), as_surgeon(surgeon)
+    target = ", ".join(x for x in (clinic, surgeon) if x)  # cache key and display name from here on
     prov = config.provider(provider_name)
     res = RunResult(provider=prov.name, model=prov.model)
     start = time.perf_counter()
@@ -265,15 +277,18 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
     if res.cached_checks:
         emit(f"Reusing recent evidence for: {', '.join(res.cached_checks)}")
     # registry (layer A): a single exact Ministry of Health match settles clinic_license without the model
-    reg = _registry_finding(target, location) if "clinic_license" not in res.cached_checks else None
+    lookup_name = clinic if surgeon else target  # the licence lookup never sees the separate surgeon field
+    reg = _registry_finding(lookup_name, location) \
+        if lookup_name and "clinic_license" not in res.cached_checks else None
     if reg:
         emit("Registry: the official register lists this clinic (clinic_license verified)")
         cached = cached + [reg]
-    practice = _practice_finding(target, location)
+    # a specialty hint from the surgeon picker ('Dr. X (Plastic surgery)') is not part of the registered name
+    practice = _practice_finding(re.sub(r"\s*\(.*?\)", "", surgeon) or target, location)
     if practice:
         emit("Registry: Ministry of Health lists this surgeon's private practice (authorisation only, not specialty)")
         cached = cached + [practice]
-    if not names_surgeon(target):  # never let the model pick a surgeon for the patient
+    if not surgeon and not names_surgeon(target):  # never let the model pick a surgeon for the patient
         cached = [f for f in cached if f["check"] != "surgeon_credentials"] + [NO_SURGEON]
         res.cached_checks = [c for c in res.cached_checks if c != "surgeon_credentials"]
         emit("No surgeon named: the report asks which surgeon will operate")
@@ -299,7 +314,8 @@ def run(target: str, procedure: str, provider_name: str = "nebius",
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Clinic / surgeon: {target}\nProcedure: {procedure}"
+        {"role": "user", "content": (f"Clinic: {clinic or 'not given'}\nSurgeon: {surgeon}" if surgeon
+                                     else f"Clinic / surgeon: {target}") + f"\nProcedure: {procedure}"
                                     + (f"\nLocation: {location}" if location.strip() else "")
                                     + (_cache_note(cached, todo) if cached else "")},
     ]

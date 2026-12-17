@@ -101,7 +101,8 @@ def answer(question: str, report: dict, risk: dict, history: list[dict], provide
     return strip_unknown_urls(resp.choices[0].message.content or "", report)
 
 
-LANG_NAMES = {"en": "English", "tr": "Turkish"}
+LANG_NAMES = {"en": "English", "de": "German", "tr": "Turkish", "ru": "Russian", "es": "Spanish",
+              "zh": "Simplified Chinese"}
 
 URL_RE = re.compile(r"https?://[^\s<>()\[\]\"']+")
 
@@ -161,3 +162,9 @@ def report_markdown(report: dict, risk: dict, location: str = "") -> str:
         lines += ["", "## Ask the clinic", ""] + [f"- {x}" for x in q]
     lines += ["", "_Summary of public sources, not medical advice. ClinicGuard takes no commission from clinics._"]
     return "\n".join(lines)
+
+
+def is_unmatched(report: dict) -> bool:
+    """No check found anything (no verified finding, no concern): the name matched no registry entry and no
+    public source. The UI then says 'no match found' instead of showing a score built on nothing."""
+    return not any(f.get("status") in ("verified", "concern") for f in report.get("findings", []))

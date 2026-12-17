@@ -1,0 +1,20 @@
+[project]
+name = "clinicguard"
+version = "0.2.0"
+description = "Independent pre-booking safety check for cosmetic surgery clinics and surgeons"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.117",
+    "openai",
+    "httpx",
+    "python-dotenv",
+    "pdfplumber",
+]
+
+# Vercel: the API service (see vercel.json) loads this FastAPI app; the build script downloads the
+# government registers into data/registries.db. The Streamlit app keeps using requirements.txt.
+[tool.vercel]
+entrypoint = "server.main:app"
+
+[tool.vercel.scripts]
+build = "python tools/build_registry.py"

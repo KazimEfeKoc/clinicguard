@@ -8,8 +8,10 @@ from urllib.parse import urlparse
 
 import streamlit as st
 
-from clinicguard import advisor, agent, config
+from clinicguard import advisor, agent, config, runlog, surgeons
+from clinicguard.report_i18n import translate_report
 from clinicguard.auth import required_password, signed_in, try_sign_in
+from clinicguard.places import country_for
 from clinicguard.advisor import CHECK_LABELS, answer, compare, explain_score, report_markdown
 from clinicguard import samples as samples_mod
 from clinicguard.samples import as_result, load_samples
@@ -52,6 +54,17 @@ CHECKLIST = ["Get the operating surgeon's full name in writing and check it here
 EXAMPLES = [("Acibadem Maslak Hospital", "Istanbul", "Turkey", "Rhinoplasty"),
             ("Memorial Şişli Hospital", "Istanbul", "Turkey", "Hair transplant"),
             ("Medipol Mega Hospital", "Istanbul", "Turkey", "Breast augmentation")]
+# Surgeon titles: the value the agent receives -> the English label (translated per UI language, so a Turkish
+# user sees "Doç. Dr." and a Chinese user "副教授" for the same title). Op./Uzm. Dr. are Turkish specialist
+# titles; UK and Irish consultant surgeons use Mr./Ms. instead of Dr.
+TITLES = {"Dr.": "Dr.", "Prof. Dr.": "Prof. Dr.", "Assoc. Prof. Dr.": "Assoc. Prof. Dr.",
+          "Asst. Prof. Dr.": "Asst. Prof. Dr.", "Op. Dr.": "Op. Dr. (surgeon, Turkey)",
+          "Uzm. Dr.": "Uzm. Dr. (specialist, Turkey)", "Dr. med.": "Dr. med. (Germany, Switzerland)",
+          "Mr.": "Mr. (surgeon, UK and Ireland)", "Ms.": "Ms. (surgeon, UK and Ireland)"}
+# Local spellings people type or paste in links, mapped to the value above
+TITLE_ALIASES = {**{v: v for v in TITLES}, "Doç. Dr.": "Assoc. Prof. Dr.", "Doc. Dr.": "Assoc. Prof. Dr.",
+                 "Dr. Öğr. Üyesi": "Asst. Prof. Dr.", "Yrd. Doç. Dr.": "Asst. Prof. Dr.",
+                 "Assoc. Prof.": "Assoc. Prof. Dr.", "Asst. Prof.": "Asst. Prof. Dr.", "Prof.": "Prof. Dr."}
 STEPS = [("cache", "Saved evidence"), ("registry", "Government registry"), ("search", "Searching sources"),
          ("read", "Reading primary sources"), ("verify", "Checking every citation"), ("score", "Scoring")]
 GOV_HINTS = (".gov.", "saglik.gov.tr", ".gov")
@@ -81,10 +94,8 @@ section[data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid
 .cg-hero p { margin: 0; opacity: .9; font-size: 1.08rem; max-width: 640px; line-height: 1.55; }
 .cg-hero.compact { padding: 1.2rem 1.6rem 3.4rem 1.6rem; }
 .cg-hero.compact h1 { font-size: 1.5rem; margin: .2rem 0; }
-div[data-testid="stVerticalBlockBorderWrapper"]:has(input[aria-label="Clinic or surgeon"]),
-div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(input[aria-label="Clinic or surgeon"]),
-div[data-testid="stVerticalBlockBorderWrapper"]:has(input[aria-label="Klinik veya cerrah"]),
-div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(input[aria-label="Klinik veya cerrah"]) {
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-f_name),
+div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(.st-key-f_name) {
   background: #fff; border-radius: 18px !important; border: 1px solid var(--line) !important;
   box-shadow: 0 18px 40px rgba(11,37,64,.14); margin-top: -3.2rem; padding: .4rem .6rem; position: relative; z-index: 2; }
 .stButton button[kind="primary"] { background: var(--navy); border: 0; border-radius: 12px; font-weight: 600;
@@ -111,7 +122,21 @@ div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(inpu
 .cg-legend b { display: block; font-size: 1rem; margin-bottom: .2rem; }
 .cg-legend span { font-size: .86rem; opacity: .95; }
 .cg-label { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: .9rem 0 .3rem .2rem; }
-.cg-steps { display: flex; gap: .45rem; flex-wrap: wrap; margin: .8rem 0 .2rem 0; }
+.cg-progress { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1.2rem 1.4rem;
+  margin: 1rem 0; box-shadow: 0 12px 30px rgba(11,37,64,.08); max-width: 560px; }
+ul.cg-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+ul.cg-steps li { display: flex; align-items: center; gap: .85rem; font-size: 1.08rem; padding: .55rem .2rem;
+  color: #9aa5b1; transition: color .3s ease; margin: 0; }
+ul.cg-steps li.active { color: #0f1720; font-weight: 700; }
+ul.cg-steps li.done { color: var(--green); font-weight: 600; }
+.cg-dot { width: 1.7rem; height: 1.7rem; border-radius: 50%; flex: none; display: inline-flex; align-items: center;
+  justify-content: center; font-size: .95rem; font-weight: 800; border: 2px solid #d0d7df; color: #fff; }
+ul.cg-steps li.done .cg-dot { background: var(--green); border-color: var(--green); }
+ul.cg-steps li.active .cg-dot { border-color: transparent; }
+.cg-spin { width: 1.45rem; height: 1.45rem; border-radius: 50%; border: 3px solid #d9dee4; border-top-color: #0f1720;
+  display: inline-block; animation: cg-spin .8s linear infinite; }
+@keyframes cg-spin { to { transform: rotate(360deg); } }
+.cg-progress .cg-count { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
 .cg-step { padding: .36rem .75rem; border-radius: 999px; font-size: .82rem; border: 1px solid #d5dde6;
   color: var(--muted); background: var(--soft); }
 .cg-step.done { background: #e6f4ec; border-color: #9fd3b4; color: var(--green); }
@@ -143,6 +168,137 @@ div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(inpu
   font-size: .86rem; color: #5c4100; margin: 1rem 0 0 0; }
 .cg-footer { margin-top: 3rem; padding: 1.4rem 0 0 0; border-top: 1px solid var(--line); color: var(--muted);
   font-size: .82rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+/* ---- visual polish ---- */
+.stApp, .stApp p, .stApp span, .stApp div, .stApp label, .stApp input, .stApp textarea, .stApp button,
+.stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4 {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.stApp [data-testid="stIconMaterial"], .stApp .material-symbols-rounded, .stApp [class*="material-icons"] {
+  font-family: 'Material Symbols Rounded' !important; }
+.stApp { background: linear-gradient(180deg, #eef3f8 0px, #f7f9fc 520px, #fbfcfd 100%); }
+.stApp p, .stApp li { line-height: 1.6; }
+.cg-logo { font-size: 1.25rem; }
+.cg-card .cg-badge { margin-right: .15rem; }
+.cg-card h4 em { margin-left: .35rem; }
+.cg-hero { position: relative; overflow: hidden; box-shadow: 0 24px 60px rgba(11,37,64,.22); }
+.cg-hero::after { content: ""; position: absolute; width: 420px; height: 420px; right: -120px; bottom: -220px;
+  border-radius: 50%; background: radial-gradient(circle, rgba(120,190,255,.28), transparent 65%); }
+.cg-hero .eyebrow { display: inline-block; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2);
+  padding: .3rem .75rem; border-radius: 999px; opacity: 1; font-weight: 600; }
+.cg-hero h1, .cg-hero p { position: relative; z-index: 1; }
+.stTextInput input, .stSelectbox div[data-baseweb="select"] > div { border-radius: 12px !important; }
+/* open select menus: at least 320px wide so long titles ("Mr. (surgeon, UK and Ireland)") are not cut */
+div[data-testid="stSelectboxVirtualDropdown"] { min-width: min(320px, 92vw); }
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"] { white-space: normal; }
+.stTextInput input:focus { box-shadow: 0 0 0 3px rgba(29,90,135,.18) !important; }
+.stButton button[kind="primary"] { box-shadow: 0 8px 20px rgba(11,37,64,.25); transition: all .15s ease; }
+.stButton button[kind="primary"]:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(11,37,64,.3); }
+.stButton button[kind="secondary"], .stDownloadButton button { transition: all .15s ease; }
+.stDownloadButton button { border-radius: 12px; border: 1px solid var(--line); background: #fff; font-weight: 500; }
+.stDownloadButton button:hover { border-color: var(--blue); color: var(--blue); }
+.cg-trust div, .cg-how div, .cg-card { transition: transform .15s ease, box-shadow .15s ease; }
+.cg-trust div:hover, .cg-how div:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(11,37,64,.08); }
+.cg-trust div { border-top: 3px solid var(--blue); padding: 1.1rem 1.1rem 1rem; }
+.cg-trust b { letter-spacing: -.02em; margin-bottom: .2rem; }
+.cg-trust span { line-height: 1.5; display: block; }
+.cg-how div { padding: 1.15rem; }
+.cg-how i { width: 2.6rem; height: 2.6rem; border-radius: 12px; background: #eef4fa; display: flex;
+  align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: .7rem; }
+.cg-legend div { color: var(--ink); background: #fff; border: 1px solid var(--line); border-left-width: 5px; }
+.cg-legend .green { background: #eef8f2; border-color: #cfe9da; border-left-color: var(--green); }
+.cg-legend .yellow { background: #fdf6e7; border-color: #f1dfb8; border-left-color: var(--amber); }
+.cg-legend .red { background: #fdefed; border-color: #f4cdc8; border-left-color: var(--red); }
+.cg-legend .green b { color: #14532d; } .cg-legend .yellow b { color: #5c3d00; } .cg-legend .red b { color: #7a1a12; }
+.cg-legend span { color: #3d4a58; opacity: 1; line-height: 1.5; }
+.cg-verdict { background-image: radial-gradient(700px 220px at 95% -30%, rgba(255,255,255,.22), transparent 60%),
+  linear-gradient(135deg, rgba(255,255,255,0) 40%, rgba(0,0,0,.16) 100%); }
+.cg-card { border-left: 4px solid var(--line); }
+.cg-card.ok { border-left-color: var(--green); } .cg-card.na { border-left-color: #9aa5b1; }
+.cg-card.bad { border-left-color: var(--red); background: linear-gradient(90deg, #fff6f5 0%, #fff 40%); }
+.cg-card:hover { box-shadow: 0 8px 22px rgba(11,37,64,.07); }
+.cg-card h4 { font-size: 1rem; font-weight: 700; margin-bottom: .45rem; }
+.cg-card h4 em { font-style: normal; font-weight: 500; font-size: .78rem; padding: .12rem .55rem; border-radius: 999px;
+  margin-left: auto; white-space: nowrap; }
+.cg-card.ok h4 em { background: #e6f4ec; color: var(--green); } .cg-card.na h4 em { background: #eef1f4; color: #4a5562; }
+.cg-card.bad h4 em { background: #fde8e6; color: var(--red); }
+.cg-sum { background: linear-gradient(90deg, #f3f8fd 0%, #fff 60%); border-left-color: var(--navy); }
+div[data-testid="stMetric"] { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem; }
+div[data-testid="stMetric"] label p { font-size: .78rem !important; color: var(--muted); text-transform: uppercase;
+  letter-spacing: .06em; }
+div[data-testid="stMetricValue"] { font-size: 1.6rem !important; font-weight: 700; color: var(--navy); }
+.stTabs [data-baseweb="tab-list"] { gap: .4rem; border-bottom: 1px solid var(--line); }
+.stTabs [data-baseweb="tab"] { font-weight: 600; color: var(--muted); padding: .6rem .2rem; }
+.stTabs [aria-selected="true"] { color: var(--navy) !important; }
+.stTabs [data-baseweb="tab-highlight"] { background: var(--navy) !important; height: 3px; border-radius: 3px; }
+div[data-testid="stExpander"] details { border-radius: 14px; border: 1px solid var(--line); background: #fff; }
+.cg-sample { border-radius: 12px; }
+.cg-notfound { background: #fff; border: 1px solid var(--line); border-left: 5px solid #5f6b7a; border-radius: 18px;
+  padding: 1.3rem 1.5rem; margin: 1.2rem 0 1rem 0; box-shadow: 0 12px 30px rgba(11,37,64,.08); }
+.cg-pick h2 { font-size: 1.3rem; color: var(--navy); margin: 1.2rem 0 .6rem 0; padding: 0; }
+.cg-cand { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .5rem; }
+.cg-cand b { font-size: 1.05rem; color: var(--navy); }
+.cg-cand span { color: var(--muted); font-size: .92rem; }
+.cg-cand a { font-size: .85rem; text-decoration: none; }
+.cg-notfound h2 { margin: 0 0 .4rem 0; padding: 0; font-size: 1.35rem; color: var(--navy); }
+.cg-notfound p { margin: 0; color: #3d4a58; }
+/* ---- motion: load-in, scroll reveal, hover (all off for prefers-reduced-motion) ---- */
+@keyframes cg-rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes cg-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cg-pop { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes cg-flow { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; } }
+@keyframes cg-float { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-30px, -24px); } }
+@keyframes cg-float2 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(26px, 18px); } }
+@keyframes cg-shine { from { transform: translateX(-120%) skewX(-18deg); opacity: 1; }
+  90% { opacity: 1; } to { transform: translateX(420%) skewX(-18deg); opacity: 0; } }
+@property --deg { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes cg-fill { from { --deg: 0deg; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cg-hero { background-size: 180% 180%; animation: cg-flow 18s ease-in-out infinite; }
+  .cg-hero::after { animation: cg-float 11s ease-in-out infinite; }
+  .cg-hero::before { content: ""; position: absolute; width: 260px; height: 260px; left: 55%; top: -120px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.16), transparent 65%);
+    animation: cg-float2 13s ease-in-out infinite; pointer-events: none; }
+  .cg-hero .eyebrow { animation: cg-rise .7s ease-out both; }
+  .cg-hero h1 { animation: cg-rise .8s .1s ease-out both; }
+  .cg-hero p { animation: cg-rise .8s .22s ease-out both; }
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-f_name),
+  div[data-testid="stLayoutWrapper"] > div[data-testid="stVerticalBlock"]:has(.st-key-f_name) {
+    animation: cg-pop .8s .3s ease-out both; }
+  .cg-nav { animation: cg-fade .6s ease-out both; }
+
+  /* report: verdict pops in, ring fills, a light sweeps across, cards follow one by one */
+  .cg-verdict { position: relative; overflow: hidden; animation: cg-pop .6s ease-out both; }
+  .cg-verdict::after { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; left: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent);
+    animation: cg-shine 1.6s .5s ease-in-out both; pointer-events: none; }
+  .cg-ring { background: conic-gradient(#fff var(--deg), rgba(255,255,255,.25) 0) !important;
+    animation: cg-fill 1.4s .25s cubic-bezier(.2,.8,.2,1) both; }
+  .cg-sum { animation: cg-rise .6s .2s ease-out both; }
+  .cg-card { animation: cg-rise .55s ease-out both; }
+  div[data-testid="stColumn"]:nth-child(2) .cg-card { animation-delay: .08s; }
+  div[data-testid="stElementContainer"]:nth-of-type(2) .cg-card { animation-delay: .16s; }
+  div[data-testid="stElementContainer"]:nth-of-type(3) .cg-card { animation-delay: .24s; }
+  .cg-notfound { animation: cg-pop .6s ease-out both; }
+
+  /* hover */
+  .cg-card:hover { transform: translateY(-2px); }
+  .cg-legend div { transition: transform .2s ease, box-shadow .2s ease; }
+  .cg-legend div:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(11,37,64,.1); }
+  .stButton button[kind="primary"] { position: relative; overflow: hidden; }
+  .stButton button[kind="primary"]::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent);
+    transform: translateX(-150%) skewX(-18deg); transition: transform .6s ease; }
+  .stButton button[kind="primary"]:hover::after { transform: translateX(320%) skewX(-18deg); }
+
+  /* scroll reveal where the browser supports scroll-driven animations; elsewhere content is simply shown */
+  @supports (animation-timeline: view()) {
+    .cg-trust div, .cg-how div, .cg-legend div, .cg-section, div[data-testid="stMetric"], .cg-footer,
+    div[data-testid="stExpander"] {
+      /* finish once fully on screen, so the last items at the page bottom also end fully visible */
+      animation: cg-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  }
+}
 @media (max-width: 760px) {
   .cg-hero { padding: 1.6rem 1.2rem 4rem 1.2rem; } .cg-hero h1 { font-size: 1.8rem; }
   .cg-trust, .cg-how { grid-template-columns: 1fr 1fr; } .cg-legend { grid-template-columns: 1fr; }
@@ -279,20 +435,20 @@ def friendly_error(err: str) -> tuple[str, str]:
 
 
 def steps_html(state: dict) -> str:
-    chips = []
+    rows = []
     for key, label in STEPS:
         if key == "registry" and not state["registry"]:
             continue
-        cls = "done" if key in state["done"] else "active" if key == state["active"] else ""
-        mark = "✓ " if cls == "done" else "… " if cls == "active" else ""
-        chips.append(f"<span class='cg-step {cls}'>{mark}{esc(t(label))}</span>")
+        cls = "done" if key in state["done"] else "active" if key == state["active"] else "todo"
+        mark = "✓" if cls == "done" else "<i class='cg-spin'></i>" if cls == "active" else ""
+        rows.append(f"<li class='{cls}'><span class='cg-dot'>{mark}</span>{esc(t(label))}</li>")
     counts = t("{n} searches · {m} pages read", n=state["searches"], m=state["reads"])
     if state["cached"]:
         counts += f" · {state['cached']}"
-    return f"<div class='cg-steps'>{''.join(chips)}</div><div class='cg-count'>{counts}</div>"
+    return f"<div class='cg-progress'><ul class='cg-steps'>{''.join(rows)}</ul><div class='cg-count'>{counts}</div></div>"
 
 
-def run_check(name: str, city: str, country: str, procedure: str, provider: str, fresh: bool):
+def run_check(name: str, city: str, country: str, procedure: str, provider: str, fresh: bool, surgeon: str = ""):
     location = ", ".join(x for x in (city, country) if x)
     state = {"done": set(), "active": "cache", "searches": 0, "reads": 0, "cached": "", "registry": False}
     box = st.empty()
@@ -317,15 +473,22 @@ def run_check(name: str, city: str, country: str, procedure: str, provider: str,
             state["active"] = ""
         box.markdown(steps_html(state), unsafe_allow_html=True)
 
-    kwargs = {"location": location} if "location" in inspect.signature(agent.run).parameters else {}
+    params = inspect.signature(agent.run).parameters
+    kwargs = {"location": location} if "location" in params else {}
+    if surgeon and "surgeon" in params:
+        kwargs["surgeon"] = surgeon
+    elif surgeon:  # an agent without the surgeon field: send one combined name
+        name = check_key(name, surgeon)
     target = name if kwargs or not location else f"{name}, {location}"
     result = agent.run(target, procedure, provider, on_event=on_event, use_cache=not fresh, **kwargs)
+    name = check_key(name, surgeon) if "surgeon" in kwargs else name
     if result.prompt_tokens:
         get_store().record_run()
     if result.report:
         box.empty()
-    st.session_state.update(result=result, query={"name": name, "location": location, "procedure": procedure,
-                                                  "provider": provider, "sample": False}, chat=[])
+    query = {"name": name, "location": location, "procedure": procedure, "provider": provider, "sample": False}
+    runlog.record(result, query)  # cost, time and tokens go to the owner's log, not on the patient's screen
+    st.session_state.update(result=result, query=query, chat=[])
 
 
 def show_sample(sample: dict):
@@ -337,7 +500,8 @@ def show_sample(sample: dict):
 
 
 def ring(points: int, colour: str) -> str:
-    return (f"<div class='cg-ring' style='background:conic-gradient(#fff {points * 3.6}deg, "
+    # --deg drives the fill; CSS animates it from 0 (registered with @property), static where unsupported
+    return (f"<div class='cg-ring' style='--deg:{points * 3.6}deg; background:conic-gradient(#fff {points * 3.6}deg, "
             f"rgba(255,255,255,.25) 0)'><div style='background:{colour}'>{points}<small>/ 100</small></div></div>")
 
 
@@ -349,6 +513,11 @@ def sources_html(urls: list[str]) -> str:
 
 def render_report(result, query: dict):
     report, risk = result.report, result.risk
+    lang = st.session_state.get("lang", "en")
+    original = report
+    if lang != "en" and not advisor.is_unmatched(report):
+        with st.spinner(t("Translating the report…")):
+            report = translate_report(report, lang, query.get("provider") or default_provider())
     title, text, colour = LIGHTS[risk["light"]]
     title, text = t(title), t(text)
     findings = report.get("findings", [])
@@ -366,16 +535,26 @@ def render_report(result, query: dict):
         st.markdown("<div class='cg-sample'>" + esc(t("Sample report recorded {date} with {model}. Run your own "
                     "check above for fresh results.", date=query["sample"], model=result.model)) + "</div>",
                     unsafe_allow_html=True)
+    if getattr(advisor, "is_unmatched", lambda r: False)(report):
+        st.markdown("<div class='cg-notfound'><h2>🔍 " + t("No match found") + "</h2><p>"
+                    + t("We could not find {name} in the government registries or in public sources. Check the "
+                        "spelling of the clinic and the surgeon, and add the city.",
+                        name="<b>" + esc(report.get("clinic_name") or query["name"]) + "</b>")
+                    + "</p></div>", unsafe_allow_html=True)
+        with st.expander(t("What was searched")):
+            st.code("\n".join(result.events) or "(no events)", language=None)
+        return
     st.markdown(
-        f"<div class='cg-verdict' style='background:{colour}'>{ring(risk['points'], colour)}<div>"
+        f"<div class='cg-verdict' style='background-color:{colour}'>{ring(risk['points'], colour)}<div>"
         f"<h2>{esc(title)} · {esc(report.get('clinic_name') or query['name'])}</h2>"
         f"<p>{where}{esc(t(query['procedure']))} · {esc(text)}</p>"
         f"<div class='cg-tags'>{''.join(f'<span class=cg-tag>{esc(t)}</span>' for t in tags)}</div></div></div>",
         unsafe_allow_html=True)
     if report.get("summary"):
         st.markdown(f"<div class='cg-sum'>{esc(report['summary'])}</div>", unsafe_allow_html=True)
-    if st.session_state.get("lang", "en") != "en":
-        st.caption(t("Report text comes from the sources and is shown in English."))
+    if lang != "en":
+        st.caption(t("Translated automatically from the English report. Names and sources are unchanged.")
+                   if report is not original else t("Report text comes from the sources and is shown in English."))
 
     tab_checks, tab_why, tab_ask, tab_src, tab_book = st.tabs(
         [t("Checks"), t("Why this score"), t("Questions for the clinic"), t("Sources ({n})", n=len(all_urls)),
@@ -389,9 +568,9 @@ def render_report(result, query: dict):
             if f.get("status") == "concern" and f.get("severity"):
                 label += f" ({t(f['severity'])})"
             cols[i % 2].markdown(
-                f"<div class='cg-card'><h4><span class='cg-badge {cls}'>{icon}</span>"
-                f"{esc(check_label(f))} · <span style='font-weight:500'>"
-                f"{esc(label)}</span></h4><p>{esc(f.get('detail'))}</p>{sources_html(f.get('source_urls') or [])}"
+                f"<div class='cg-card {cls}'><h4><span class='cg-badge {cls}'>{icon}</span>"
+                f"{esc(check_label(f))}<em>{esc(label)}</em></h4>"
+                f"<p>{esc(f.get('detail'))}</p>{sources_html(f.get('source_urls') or [])}"
                 f"</div>", unsafe_allow_html=True)
     with tab_why:
         why = explain_score(report)
@@ -415,11 +594,8 @@ def render_report(result, query: dict):
         for i, item in enumerate(CHECKLIST):
             st.checkbox(t(item), key=f"book-{i}")
 
-    c = st.columns([1, 1, 1, 1])
-    c[0].metric(t("Time"), f"{result.latency_s:.0f}s")
-    c[1].metric(t("Cost"), f"${result.cost_usd:.3f}")
-    c[2].metric(t("Tokens"), f"{(result.prompt_tokens + result.completion_tokens) / 1000:.0f}k")
-    c[3].metric(t("Cited & read"), "n/a" if result.grounded_ratio is None else f"{result.grounded_ratio:.0%}")
+    if admin:  # run metrics are for the product owner (also in data/run_log.jsonl), not for patients
+        render_metrics(result)
     slug = query["name"][:40].replace(" ", "-") or "report"
     d1, d2 = st.columns(2)
     d1.download_button(t("⬇ Report (Markdown)"), report_markdown(report, risk, query["location"]),
@@ -427,6 +603,14 @@ def render_report(result, query: dict):
     if export is not None and hasattr(export, "report_html"):
         d2.download_button(t("⬇ Report (HTML, printable)"), export.report_html(report, risk, query["location"]),
                            file_name=f"clinicguard-{slug}.html", mime="text/html", use_container_width=True)
+
+
+def render_metrics(result):
+    c = st.columns([1, 1, 1, 1])
+    c[0].metric(t("Time"), f"{result.latency_s:.0f}s")
+    c[1].metric(t("Cost"), f"${result.cost_usd:.3f}")
+    c[2].metric(t("Tokens"), f"{(result.prompt_tokens + result.completion_tokens) / 1000:.0f}k")
+    c[3].metric(t("Cited & read"), "n/a" if result.grounded_ratio is None else f"{result.grounded_ratio:.0%}")
     with st.expander(t("Investigation log")):
         st.code("\n".join(result.events) or "(no events)", language=None)
 
@@ -443,6 +627,8 @@ def render_advisor(result, query: dict):
         st.rerun()
     st.caption(t("Answers come only from this report and clinics already checked. No new research, not medical "
                  "advice."))
+    if getattr(advisor, "is_unmatched", lambda r: False)(result.report):
+        return  # nothing to discuss when nothing was found
     if not signed_in(st.session_state, required_password()):
         st.info(t("🔒 Sign in above to ask the advisor. The report itself is open to everyone."))
         return
@@ -459,7 +645,13 @@ def render_advisor(result, query: dict):
     cols = st.columns(len(ideas[:3]))
     for col, idea in zip(cols, ideas[:3]):
         col.button(idea, on_click=ask, args=(idea,), use_container_width=True, key=f"idea-{idea}")
-    q = st.chat_input(t("Ask a follow-up question")) or st.session_state.pop("pending_q", None)
+    # an inline form, not st.chat_input: chat_input makes Streamlit scroll the page to the bottom on load
+    with st.form("advisor-form", clear_on_submit=True, border=False):
+        f1, f2 = st.columns([5, 1], vertical_alignment="bottom")
+        typed = f1.text_input(t("Ask a follow-up question"), key="adv_q", label_visibility="collapsed",
+                              placeholder=t("Ask a follow-up question"))
+        sent = f2.form_submit_button(t("Ask"), use_container_width=True, key="adv-send")
+    q = (typed.strip() if sent else "") or st.session_state.pop("pending_q", None)
     if q:
         st.chat_message("user").markdown(q)
         others = [o for o in get_store().recent_reports(query["procedure"])
@@ -475,23 +667,81 @@ def render_advisor(result, query: dict):
         st.session_state.chat += [{"role": "user", "content": q}, {"role": "assistant", "content": reply}]
 
 
-def fill_example(name: str, city: str, country: str, procedure: str):
-    st.session_state.update(f_name=name, f_city=city, f_country=country if country in FLAGS else "Other",
-                            f_procedure=procedure if procedure in PROCEDURES else "Other")
+def split_title(full: str) -> tuple[str, str]:
+    """'Op. Dr. Jane Doe' -> ('Op. Dr.', 'Jane Doe'); a name without a known title keeps the default title."""
+    full = " ".join(full.split())
+    for alias in sorted(TITLE_ALIASES, key=len, reverse=True):
+        if full.casefold().startswith(alias.casefold() + " "):
+            return TITLE_ALIASES[alias], full[len(alias):].strip()
+    return "Dr.", full
+
+
+def full_surgeon(title: str, name: str) -> str:
+    """Title + name for the agent; a title the user typed into the name field wins over the picker."""
+    name = " ".join(name.split())
+    if not name:
+        return ""
+    return name if split_title(name)[1] != name or agent.as_surgeon(name) == name else f"{title} {name}"
+
+
+def fill_example(name: str, city: str, country: str, procedure: str, surgeon: str | None = None):
+    st.session_state.update(f_name=name, f_city=city)
+    if surgeon is not None:  # the example buttons fill the clinic only and keep a surgeon already typed
+        title, st.session_state.f_surgeon = split_title(surgeon)
+        set_choice("title", title)
+    set_choice("country", country if country in FLAGS else "Other")
+    set_choice("procedure", procedure if procedure in PROCEDURES else "Other")
+
+
+def choice_key(field: str) -> str:
+    """Widget key for the country/procedure select boxes. It carries the UI language, so switching language
+    re-creates the box and its selected label is shown translated (a fixed key keeps the old label)."""
+    return f"w_{field}_{st.session_state.get('lang', 'en')}"
+
+
+def set_choice(field: str, value: str):
+    """Change a select box from code: store the value and drop the widget state in every language."""
+    st.session_state[f"f_{field}"] = value
+    for code in LANGS:
+        st.session_state.pop(f"w_{field}_{code}", None)
+
+
+def choice_box(col, field: str, label: str, options: list[str], default: str, fmt, help: str | None = None):
+    key = choice_key(field)
+    if st.session_state.get(key, st.session_state.get(f"f_{field}", default)) not in options:
+        st.session_state.pop(key, None)
+        st.session_state[f"f_{field}"] = default
+    if key not in st.session_state:
+        st.session_state[key] = st.session_state.get(f"f_{field}", default)
+    value = col.selectbox(label, options, key=key, format_func=fmt, help=help)
+    st.session_state[f"f_{field}"] = value
+    return value
+
+
+def city_changed():
+    """Enter in the city field picks the country when the city is known (clinicguard/places.py)."""
+    if (c := country_for(st.session_state.get("f_city", ""))) and c in FLAGS:
+        set_choice("country", c)
+
+
+def check_key(name: str, surgeon: str) -> str:
+    """Same key as agent.run builds: clinic and surgeon (with a Dr. title) joined; used for cache lookups."""
+    doctor = agent.as_surgeon(surgeon) if hasattr(agent, "as_surgeon") else surgeon.strip()
+    return ", ".join(x for x in (name.strip(), doctor) if x)
 
 
 def reopen(name: str, procedure: str):
     """Open a recent check: saved evidence is reused, so it is instant and free while it is fresh."""
-    fill_example(name, "", "Other", procedure)
+    fill_example(name, "", "Other", procedure, "")  # the saved name already holds clinic and surgeon
     st.session_state.autorun = True
 
 
 def load_query_params():
     """A shared link (?clinic=...&city=...&country=...&procedure=...) pre-fills the form once."""
     qp = st.query_params
-    if qp.get("clinic") and not st.session_state.get("qp_loaded"):
+    if (qp.get("clinic") or qp.get("surgeon")) and not st.session_state.get("qp_loaded"):
         fill_example(qp.get("clinic", ""), qp.get("city", ""), qp.get("country", "Other"),
-                     qp.get("procedure", "Other"))
+                     qp.get("procedure", "Other"), qp.get("surgeon", ""))
         st.session_state.qp_loaded = True
 
 
@@ -516,8 +766,41 @@ def render_sign_in(password: str):
                 st.error(t("Wrong password."))
 
 
+def find_surgeons(clinic: str, surgeon: str, location: str, provider: str) -> list[dict]:
+    """Doctors at this clinic who match the typed name (one quick search + one short model call)."""
+    with st.spinner(t("Looking for the surgeon at this clinic…")):
+        return surgeons.find_candidates(clinic, surgeon, location, provider, lang=st.session_state.get("lang", "en"))
+
+
+def choose_surgeon(c: dict | None, typed: str):
+    """Button callback: put the chosen doctor into the form and start the check with them."""
+    if c is None:
+        st.session_state.picked = typed
+        return
+    title = TITLE_ALIASES.get(c.get("title") or "", st.session_state.get("f_title", "Dr."))
+    set_choice("title", title)
+    st.session_state.f_surgeon = c["name"]
+    st.session_state.picked = surgeons.full_name(c, title)
+
+
+def render_pick(pick: dict):
+    st.markdown("<div class='cg-pick'><h2>👥 " + t("We found {n} doctors with this name. Which one do you mean?",
+                n=len(pick["list"])) + "</h2></div>", unsafe_allow_html=True)
+    cols = st.columns(2)
+    for i, c in enumerate(pick["list"]):
+        with cols[i % 2].container(border=True):
+            st.markdown(f"<div class='cg-cand'><b>{esc(c.get('title') or '')} {esc(c['name'])}</b>"
+                        + "".join(f"<span>{esc(x)}</span>" for x in (c.get("specialty"), c.get("where")) if x)
+                        + f"<a href='{esc(c['url'])}' target='_blank' rel='noopener'>{esc(domain(c['url']))} ↗</a>"
+                        "</div>", unsafe_allow_html=True)
+            st.button(t("Check this surgeon"), key=f"pick-{i}", type="primary", use_container_width=True,
+                      on_click=choose_surgeon, args=(c, pick["surgeon"]))
+    st.button(t("None of these: check the name as I typed it"), key="pick-none", on_click=choose_surgeon,
+              args=(None, pick["surgeon"]))
+
+
 def new_check():
-    for k in ("result", "query", "chat"):
+    for k in ("result", "query", "chat", "pick"):
         st.session_state.pop(k, None)
     st.query_params.clear()
 
@@ -546,7 +829,10 @@ nav.markdown("<div class='cg-nav'><div class='cg-logo'>🛡️ Clinic<span>Guard
              f"<a href='#how-it-works'>{t('How it works')}</a><a href='#what-the-colours-mean'>"
              f"{t('What the colours mean')}</a><a href='#methodology'>{t('Methodology')}</a></nav></div>",
              unsafe_allow_html=True)
-lang_col.selectbox("Language / Dil", list(LANGS), format_func=LANGS.get, key="lang", label_visibility="collapsed")
+if st.session_state.get("lang") not in LANGS:
+    st.session_state.lang = "en"
+with lang_col.popover("🌐 " + LANGS[st.session_state.lang], use_container_width=True):
+    st.radio("Language", list(LANGS), format_func=LANGS.get, key="lang", label_visibility="collapsed")
 if has_result:
     st.markdown(f"<div class='cg-hero compact'><div class='eyebrow'>{t('Independent pre-booking check')}</div>"
                 f"<h1>{t('Check another clinic or surgeon')}</h1></div>", unsafe_allow_html=True)
@@ -564,14 +850,24 @@ if admin:
         provider = st.radio(t("Model"), config.PROVIDERS, index=config.PROVIDERS.index(provider), horizontal=True,
                             format_func=lambda p: f"{p}: {config.provider(p).model or 'not set'}")
         fresh = st.checkbox(t("Fresh check (ignore saved evidence)"))
+        if log := runlog.read_text():
+            st.download_button(t("⬇ Run log (cost, time, tokens)"), log, file_name="clinicguard-run-log.jsonl",
+                               mime="application/json", key="run-log")
 
 with st.container(border=True):
-    name = st.text_input(t("Clinic or surgeon"), key="f_name",
-                         placeholder=t("e.g. Acibadem Maslak Hospital, or Op. Dr. Jane Doe"))
+    n1, n2, n3 = st.columns([5, 2, 4])
+    name = n1.text_input(t("Clinic"), key="f_name", placeholder=t("e.g. Acibadem Maslak Hospital"))
+    title = choice_box(n2, "title", t("Title"), list(TITLES), "Dr.", lambda v: t(TITLES[v]),
+                       help=t("Pick the surgeon's title as the clinic writes it."))
+    surgeon_name = n3.text_input(t("Surgeon"), key="f_surgeon", placeholder=t("e.g. Jane Doe"))
+    surgeon = full_surgeon(title, surgeon_name)
+    st.markdown("<div class='cg-note'>" + t("Enter both. Many surgeons share a name, so the clinic tells us which "
+                                            "one you mean.") + "</div>", unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
-    city = c1.text_input(t("City"), key="f_city", placeholder="Istanbul")
-    country = c2.selectbox(t("Country"), COUNTRIES, key="f_country", format_func=lambda c: f"{FLAGS[c]} {t(c)}")
-    procedure = c3.selectbox(t("Procedure"), PROCEDURES, key="f_procedure", format_func=t)
+    city = c1.text_input(t("City"), key="f_city", placeholder="Istanbul", on_change=city_changed,
+                         help=t("Press Enter: a known city selects its country."))
+    country = choice_box(c2, "country", t("Country"), COUNTRIES, COUNTRIES[0], lambda c: f"{FLAGS[c]} {t(c)}")
+    procedure = choice_box(c3, "procedure", t("Procedure"), PROCEDURES, PROCEDURES[0], t)
     if country in REGISTRY_COUNTRIES:
         st.markdown(f"<div class='cg-note'>{FLAGS[country]} " + t(REGISTRY_NOTES[country]) + "</div>",
                     unsafe_allow_html=True)
@@ -583,7 +879,40 @@ with st.container(border=True):
     if PASSWORD:
         render_sign_in(PASSWORD)
 
-if not has_result:
+autorun = st.session_state.pop("autorun", False)
+picked = st.session_state.pop("picked", "")  # a surgeon chosen from the list of same-name doctors
+if submitted or picked:
+    st.session_state.pop("pick", None)
+surgeon = picked or surgeon
+key = check_key(name, surgeon)
+location = ", ".join(x for x in (city.strip(), "" if country == "Other" else country) if x)
+go = submitted or autorun or bool(picked)
+if submitted and not (name.strip() and surgeon):  # a surgeon's name alone can match thousands of people
+    st.warning(t("Enter both the clinic and the surgeon's name."))
+elif go and not signed_in(st.session_state, PASSWORD) and not fully_cached(key, procedure):
+    st.warning(t("Sign in to run a new check. Clinics checked recently open without signing in, and the sample "
+                 "report shows a full result."))
+    if samples:
+        st.button(t("📄 See a sample report"), on_click=show_sample, args=(samples[0],), key="sample-after-signin")
+elif go and not admin and get_store().runs_today() >= DAILY_LIMIT \
+        and not fully_cached(key, procedure):
+    st.warning(t("Today's free checks are used up. Clinics checked recently still open instantly, and the "
+                 "sample report shows a full result. New checks reopen tomorrow."))
+    if samples:
+        st.button(t("📄 See a sample report"), on_click=show_sample, args=(samples[0],), key="sample-after-limit")
+elif submitted and not fully_cached(key, procedure) and         len(found := find_surgeons(name.strip(), surgeon, location, provider)) > 1:
+    st.session_state.pick = {"surgeon": surgeon, "list": found, "for": key}  # wait for the patient to choose
+elif go:
+    run_check(name.strip(), city.strip(), "" if country == "Other" else country, procedure, provider,
+              fresh and not autorun, surgeon)
+    st.query_params.from_dict({k: v for k, v in {"clinic": name.strip(), "surgeon": surgeon,
+                                                 "city": city.strip(),
+                                                 "country": country, "procedure": procedure,
+                                                 "lang": st.session_state.get("lang", "en")}.items() if v})
+    has_result = "result" in st.session_state
+if (pick := st.session_state.get("pick")) and not has_result and pick["for"] == key:
+    render_pick(pick)
+elif not has_result:
     st.markdown(f"<div class='cg-label'>{t('Try an example')}</div>", unsafe_allow_html=True)
     ex = st.columns(len(EXAMPLES) + (1 if samples else 0))
     for col, e in zip(ex, EXAMPLES):
@@ -594,28 +923,6 @@ if not has_result:
         ex[-1].button(t("📄 See a sample report"), on_click=show_sample, args=(s0,), key=f"sample-{s0['id']}",
                       use_container_width=True, help=t("A real recorded check. No API key needed."))
 
-autorun = st.session_state.pop("autorun", False)
-if submitted and not name.strip():
-    st.warning(t("Enter a clinic or surgeon name first."))
-elif (submitted or autorun) and not signed_in(st.session_state, PASSWORD) \
-        and not fully_cached(name.strip(), procedure):
-    st.warning(t("Sign in to run a new check. Clinics checked recently open without signing in, and the sample "
-                 "report shows a full result."))
-    if samples:
-        st.button(t("📄 See a sample report"), on_click=show_sample, args=(samples[0],), key="sample-after-signin")
-elif (submitted or autorun) and not admin and get_store().runs_today() >= DAILY_LIMIT \
-        and not fully_cached(name.strip(), procedure):
-    st.warning(t("Today's free checks are used up. Clinics checked recently still open instantly, and the "
-                 "sample report shows a full result. New checks reopen tomorrow."))
-    if samples:
-        st.button(t("📄 See a sample report"), on_click=show_sample, args=(samples[0],), key="sample-after-limit")
-elif submitted or autorun:
-    run_check(name.strip(), city.strip(), "" if country == "Other" else country, procedure, provider,
-              fresh and not autorun)
-    st.query_params.from_dict({k: v for k, v in {"clinic": name.strip(), "city": city.strip(),
-                                                 "country": country, "procedure": procedure,
-                                                 "lang": st.session_state.get("lang", "en")}.items() if v})
-    has_result = "result" in st.session_state
 
 if res := st.session_state.get("result"):
     st.button(t("← New check"), on_click=new_check, key="new-check")
@@ -660,7 +967,7 @@ else:
         f"<div class='cg-section' id='what-the-colours-mean'><h3>{t('What the colours mean')}</h3><p>"
         + t("Missing evidence is not proof of wrongdoing; it is a question to ask the clinic.")
         + "</p></div><div class='cg-legend'>"
-        + "".join(f"<div style='background:{LIGHTS[k][2]}'><b>{t(b)}</b><span>{t(sp)}</span></div>" for k, b, sp in [
+        + "".join(f"<div class='{k}'><b>{t(b)}</b><span>{t(sp)}</span></div>" for k, b, sp in [
             ("green", "🟢 Low risk", "Licence and surgeon verified, no serious concerns found."),
             ("yellow", "🟡 Ask before booking", "Key evidence missing or minor concerns. Ask the clinic the suggested questions."),
             ("red", "🔴 Serious concerns", "A serious, sourced concern or too little evidence to trust. Review the sources.")])

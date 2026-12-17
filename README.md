@@ -56,10 +56,35 @@ Before: `python -m clinicguard.registries refresh` once, and an empty or fresh `
 5. Access gate: set `CLINICGUARD_PASSWORD` in Secrets. Then a new check and the advisor ask for this shared
    password; the sample report and clinics checked recently stay open to everyone. Five wrong tries pause
    sign-in for a minute. With a password set, `?admin=1` works only after signing in.
+6. Run metrics (time, cost, tokens, verdict) are not shown to patients. Each check adds one line to
+   `data/run_log.jsonl` (path: `CLINICGUARD_RUN_LOG`); download it from Operator settings. Streamlit Cloud
+   wipes the disk on restart, so download it regularly. With `?admin=1` the report also shows the metrics.
+
+## Web app (Next.js + FastAPI on Vercel)
+A second frontend in `web/` (Next.js) talks to `server/main.py` (FastAPI), which runs the same agent, scoring
+and stores as the Streamlit app. First version: form, same-name surgeon picker, live progress, sourced report
+with the score breakdown, six languages, sample report. Not yet: advisor chat, clinic comparison, downloads,
+operator settings.
+
+- Local: `.venv\Scripts\uvicorn server.main:app --port 8000`, then `cd web && npm install && npm run dev`
+  (open `http://localhost:3000`; the dev server proxies `/api/v1` to port 8000).
+- Try the UI without spending money: `python tools/fake_api.py` instead of uvicorn (fake agent, sample report;
+  a surgeon named "Twin" shows the picker).
+- Lists and UI translations come from `app.py` and `clinicguard/i18n.py`. After changing them, run
+  `python tools/export_web_content.py`; `tests/test_web_content.py` fails if you forget.
+- Vercel: `vercel.json` defines two services (Vercel Services, beta): `web` and `api`, with `/api/v1/*` routed
+  to the API. The API build (`pyproject.toml`) downloads the registers into the deployment
+  (`tools/build_registry.py`, 2 to 4 minutes; a failed download only skips the registry layer).
+  Environment variables: the same keys as `.env` (`NEBIUS_*`, `BASELINE_*`, `TAVILY_API_KEY`),
+  plus `CLINICGUARD_PASSWORD` and `CLINICGUARD_DAILY_LIMIT`.
+- Limits on Vercel: functions may only write to `/tmp`, so saved evidence, the daily counter and the run log
+  live per function instance and disappear when it is recycled. A persistent database is the next step.
 
 ## How it works
 - `clinicguard/agent.py`: tool-calling loop; the model chooses the checks, code enforces that every cited URL was really retrieved
 - `clinicguard/scoring.py`: deterministic risk score from the evidence
+- `clinicguard/surgeons.py`: before a new check, lists same-name doctors at the clinic; with two or more the patient picks one
+- `clinicguard/report_i18n.py`: translates a finished report into the UI language once and caches it
 - `clinicguard/store.py`: evidence store; findings reused until their TTL expires
 - `clinicguard/registries.py`: Ministry of Health registry, checked before the model
 - `clinicguard/advisor.py`: score explanation, comparison, report export and the advisor chat
