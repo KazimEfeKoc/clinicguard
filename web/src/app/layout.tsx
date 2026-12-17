@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
-const sans = IBM_Plex_Sans({
-  variable: "--font-plex-sans",
-  subsets: ["latin", "latin-ext", "cyrillic"],
-  weight: ["400", "500", "600"],
+/* Atkinson Hyperlegible was drawn for readers with low vision: the right voice for a patient-safety tool.
+   It has no Cyrillic and its zero is slashed, so Plex Sans covers Russian and the monitor digits. */
+const sans = Atkinson_Hyperlegible_Next({
+  variable: "--font-atkinson",
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const serif = IBM_Plex_Serif({
-  variable: "--font-plex-serif",
-  subsets: ["latin", "latin-ext", "cyrillic"],
-  weight: ["400", "500"],
+const cyrillic = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
+  subsets: ["latin", "cyrillic"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -23,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} h-full`}>
+    <html lang="en" className={`${sans.variable} ${cyrillic.variable} h-full`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
